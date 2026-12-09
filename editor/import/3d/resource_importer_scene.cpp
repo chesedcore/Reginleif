@@ -2185,7 +2185,7 @@ void ResourceImporterScene::_compress_animations(AnimationPlayer *anim, int p_pa
 	}
 }
 
-Error ResourceImporterScene::_save_scene_as_mesh_library(const String &p_source_file, const String &p_save_path, Node *p_godot_scene, const HashMap<StringName, Variant> &p_options, int p_flags) {
+Error ResourceImporterScene::_save_scene_as_mesh_library(const String &p_save_path, Node *p_godot_scene, const HashMap<StringName, Variant> &p_options, int p_flags) {
 	TypedArray<Node> mesh_instances = p_godot_scene->find_children("*", "MeshInstance3D", true, false);
 	const int mesh_inst_count = mesh_instances.size();
 
@@ -2242,8 +2242,8 @@ Error ResourceImporterScene::_save_scene_as_mesh_library(const String &p_source_
 		String category;
 		if (create_categories_from_hierarchy) {
 			Node *parent = mesh_inst->get_parent();
-			while (parent) {
-				category = category.path_join(parent->get_name());
+			while (parent && parent != p_godot_scene) {
+				category = String(parent->get_name()).path_join(category);
 				parent = parent->get_parent();
 			}
 		}
@@ -3566,7 +3566,7 @@ Error ResourceImporterScene::import(ResourceUID::ID p_source_id, const String &p
 	} else if (_scene_import_type == "ArrayMesh") {
 		_save_scene_as_single_mesh(p_source_file, p_save_path, scene, p_options, flags);
 	} else if (_scene_import_type == "MeshLibrary") {
-		_save_scene_as_mesh_library(p_source_file, p_save_path, scene, p_options, flags);
+		_save_scene_as_mesh_library(p_save_path, scene, p_options, flags);
 	} else {
 		ERR_FAIL_V_MSG(ERR_FILE_UNRECOGNIZED, "Unknown scene import type: " + _scene_import_type);
 	}

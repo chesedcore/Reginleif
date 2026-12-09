@@ -85,6 +85,7 @@ void GameViewDebugger::_session_started(Ref<EditorDebuggerSession> p_session) {
 	settings["box_selection_stroke_color"] = EditorNode::get_singleton()->get_editor_theme()->get_color(SNAME("box_selection_stroke_color"), EditorStringName(Editor));
 	settings["editor_scale"] = EDSCALE;
 	if (!is_native) {
+		settings["interface/touchscreen/scale_gizmo_handles"] = EDITOR_GET("interface/touchscreen/scale_gizmo_handles");
 		settings["accent_color"] = EditorNode::get_singleton()->get_editor_theme()->get_color(SNAME("accent_color"), EditorStringName(Editor));
 		settings["axis_x_color"] = EditorNode::get_singleton()->get_editor_theme()->get_color(SNAME("axis_x_color"), EditorStringName(Editor));
 		settings["axis_y_color"] = EditorNode::get_singleton()->get_editor_theme()->get_color(SNAME("axis_y_color"), EditorStringName(Editor));
@@ -1313,6 +1314,10 @@ void GameView::get_window_layout(Ref<ConfigFile> p_layout) {
 	p_layout->set_value("GameView", "floating_window_screen", floating_window_screen);
 }
 
+Window *GameView::get_wrapper_window() const {
+	return window_wrapper->get_window_enabled() ? window_wrapper->get_window() : nullptr;
+}
+
 void GameView::_update_floating_window_settings() {
 	if (window_wrapper->get_window_enabled()) {
 		floating_window_rect = window_wrapper->get_window_rect();
@@ -1546,7 +1551,6 @@ Button *GameView::_setup_button(const StringName &p_icon, const Ref<ButtonGroup>
 	button->set_theme_type_variation(SceneStringName(FlatButton));
 	if (p_shortcut.is_valid()) {
 		button->set_shortcut(p_shortcut);
-		button->set_shortcut_context(this);
 	}
 	return button;
 }
@@ -1566,7 +1570,7 @@ GameView::GameView(Ref<GameViewDebugger> p_debugger, EmbeddedProcessBase *p_embe
 	window_wrapper = p_wrapper;
 	embedded_process = p_embedded_process;
 
-	toolbar_margin = memnew(MarginContainer);
+	MarginContainer *toolbar_margin = memnew(MarginContainer);
 	toolbar_margin->set_theme_type_variation("MainToolBarMargin");
 	add_child(toolbar_margin);
 
