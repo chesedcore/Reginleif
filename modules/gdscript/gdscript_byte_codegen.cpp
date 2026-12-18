@@ -31,6 +31,7 @@
 #include "gdscript_byte_codegen.h"
 
 #include "core/object/class_db.h"
+#include "core/variant/container_type_validate.h"
 
 static ContainerTypeValidate _make_element_validator(const GDScriptDataType& p_type) {
 	return p_type.make_element_validator();
@@ -528,10 +529,10 @@ void GDScriptByteCodeGenerator::write_type_adjust(const Address &p_target, Varia
 			append_opcode(GDScriptFunction::OPCODE_TYPE_ADJUST_TRANSFORM2D);
 			break;
 		case Variant::VECTOR4:
-			append_opcode(GDScriptFunction::OPCODE_TYPE_ADJUST_VECTOR3);
+			append_opcode(GDScriptFunction::OPCODE_TYPE_ADJUST_VECTOR4);
 			break;
 		case Variant::VECTOR4I:
-			append_opcode(GDScriptFunction::OPCODE_TYPE_ADJUST_VECTOR3I);
+			append_opcode(GDScriptFunction::OPCODE_TYPE_ADJUST_VECTOR4I);
 			break;
 		case Variant::PLANE:
 			append_opcode(GDScriptFunction::OPCODE_TYPE_ADJUST_PLANE);
@@ -1042,13 +1043,10 @@ void GDScriptByteCodeGenerator::write_assign_with_conversion(const Address &p_ta
 			}
 		} break;
 		case GDScriptDataType::NATIVE: {
-			int class_idx = GDScriptLanguage::get_singleton()->get_global_map()[p_target.type.native_type];
-			Variant nc = GDScriptLanguage::get_singleton()->get_global_array()[class_idx];
-			class_idx = get_constant_pos(nc) | (GDScriptFunction::ADDR_TYPE_CONSTANT << GDScriptFunction::ADDR_BITS);
 			append_opcode(GDScriptFunction::OPCODE_ASSIGN_TYPED_NATIVE);
 			append(p_target);
 			append(p_source);
-			append(class_idx);
+			append(p_target.type.native_type);
 		} break;
 		case GDScriptDataType::SCRIPT:
 		case GDScriptDataType::GDSCRIPT: {
@@ -1160,10 +1158,8 @@ void GDScriptByteCodeGenerator::write_cast(const Address &p_target, const Addres
 			index = p_type.builtin_type;
 		} break;
 		case GDScriptDataType::NATIVE: {
-			int class_idx = GDScriptLanguage::get_singleton()->get_global_map()[p_type.native_type];
-			Variant nc = GDScriptLanguage::get_singleton()->get_global_array()[class_idx];
 			append_opcode(GDScriptFunction::OPCODE_CAST_TO_NATIVE);
-			index = get_constant_pos(nc) | (GDScriptFunction::ADDR_TYPE_CONSTANT << GDScriptFunction::ADDR_BITS);
+			index = get_name_map_pos(p_type.native_type);
 		} break;
 		case GDScriptDataType::SCRIPT:
 		case GDScriptDataType::GDSCRIPT: {
@@ -1603,6 +1599,7 @@ void GDScriptByteCodeGenerator::write_construct_typed_array(const Address &p_tar
 	for (int i = 0; i < p_arguments.size(); i++) {
 		append(p_arguments[i]);
 	}
+
 	CallTarget ct = get_call_target(p_target);
 	append(ct.target);
 	append(p_arguments.size());
@@ -2034,13 +2031,9 @@ void GDScriptByteCodeGenerator::write_return(const Address &p_return_value, bool
 			}
 		} break;
 		case GDScriptDataType::NATIVE: {
-			const int nc_idx = GDScriptLanguage::get_singleton()->get_global_map()[return_type.native_type];
-			const Variant nc = GDScriptLanguage::get_singleton()->get_global_array()[nc_idx];
-			const int class_idx = get_constant_pos(nc) | (GDScriptFunction::ADDR_TYPE_CONSTANT << GDScriptFunction::ADDR_BITS);
-
 			append_opcode(GDScriptFunction::OPCODE_RETURN_TYPED_NATIVE);
 			append(p_return_value);
-			append(class_idx);
+			append(return_type.native_type);
 		} break;
 		case GDScriptDataType::SCRIPT:
 		case GDScriptDataType::GDSCRIPT: {

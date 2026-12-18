@@ -40,7 +40,6 @@
 #include "core/variant/container_type_validate.h"
 #include "core/variant/variant.h"
 
-struct ContainerType;
 class GDScriptInstance;
 class GDScript;
 
@@ -570,9 +569,7 @@ public:
 	_FORCE_INLINE_ bool is_vararg() const { return _vararg_index >= 0; }
 	_FORCE_INLINE_ MethodInfo get_method_info() const { return method_info; }
 
-	///reports the USER-VISIBLE argument count! if this is a native-impl method, the implicit
-	///leading self slot is hidden from anything asking, same idea as GDScriptLambdaCallable
-	///subtracting captures.size() off of get_argument_count() for lambdas if you know about that
+	///reports the USER-VISIBLE argument count!
 	_FORCE_INLINE_ int get_argument_count() const { return _is_native_impl_method ? _argument_count - 1 : _argument_count; }
 	_FORCE_INLINE_ bool is_native_impl_method() const { return _is_native_impl_method; }
 	_FORCE_INLINE_ void set_is_native_impl_method(bool p_value) { _is_native_impl_method = p_value; }

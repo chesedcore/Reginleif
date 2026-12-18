@@ -608,7 +608,7 @@ String GDScriptFunction::get_disassembly(const Vector<String> &p_code_lines) con
 			case OPCODE_ASSIGN_TYPED_NATIVE: {
 				op = "assign typed native";
 				text += "(";
-				text += DADDR(3);
+				text += get_global_name(_code_ptr[ip + 3]);
 				text += ") ";
 				text += DADDR(1);
 				text += " = ";
@@ -645,7 +645,7 @@ String GDScriptFunction::get_disassembly(const Vector<String> &p_code_lines) con
 				text += " = ";
 				text += DADDR(1);
 				text += " as ";
-				text += DADDR(3);
+				text += get_global_name(_code_ptr[ip + 3]);
 
 				incr += 4;
 			} break;
@@ -1236,7 +1236,7 @@ String GDScriptFunction::get_disassembly(const Vector<String> &p_code_lines) con
 			case OPCODE_RETURN_TYPED_NATIVE: {
 				op = "return typed native";
 				text += "(";
-				text += DADDR(2);
+				text += get_global_name(_code_ptr[ip + 2]);
 				text += ") ";
 				text += DADDR(1);
 

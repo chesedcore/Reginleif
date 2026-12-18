@@ -160,7 +160,7 @@ void OpenXRAPI::OpenXRSwapChainInfo::queue_free() {
 }
 
 void OpenXRAPI::OpenXRSwapChainInfo::free_queued() {
-	for (OpenXRAPI::OpenXRSwapChainInfo &swapchain_info : free_queue) {
+	for (OpenXRAPI::OpenXRSwapChainInfo &swapchain_info : free_queue.write) {
 		swapchain_info.free();
 	}
 	free_queue.clear();
@@ -3137,7 +3137,7 @@ void OpenXRAPI::end_frame() {
 
 	// Now make a list we can pass on to OpenXR.
 	Vector<const XrCompositionLayerBaseHeader *> layers_list;
-	for (OrderedCompositionLayer &ordered_layer : ordered_layers_list) {
+	for (const OrderedCompositionLayer &ordered_layer : ordered_layers_list) {
 		layers_list.push_back(ordered_layer.composition_layer);
 	}
 

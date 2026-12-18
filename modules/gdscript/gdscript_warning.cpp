@@ -179,6 +179,9 @@ String GDScriptWarning::get_message() const {
 		case ENUM_AS_TRAIT_BOUND:
 			CHECK_SYMBOLS(1);
 			return vformat(R"(The enum "%s" is used where a trait bound is required. At runtime an enum value is an integer, so instance methods called on a value of this type dispatch to the implementation for "int", not the one for the enum. Static methods called on the type are not affected.)", symbols[0]);
+		case IMPLICIT_CONVERSION_CAUSES_COPY:
+			CHECK_SYMBOLS(2);
+			return vformat(R"*(Implicit conversion from "%s" to "%s" causes a copy, rather than passing by reference. Changes to one value will not be reflected in the other.)*", symbols[0], symbols[1]);
 #ifndef DISABLE_DEPRECATED
 		// Never produced. These warnings migrated from 3.x by mistake.
 		case PROPERTY_USED_AS_FUNCTION: // There is already an error.
@@ -260,6 +263,7 @@ String GDScriptWarning::get_name_from_code(Code p_code) {
 		PNAME("ONREADY_WITH_EXPORT"),
 		PNAME("ONREADY_WITH_CAST"),
 		PNAME("ENUM_AS_TRAIT_BOUND"),
+		PNAME("IMPLICIT_CONVERSION_CAUSES_COPY"),
 #ifndef DISABLE_DEPRECATED
 		"PROPERTY_USED_AS_FUNCTION",
 		"CONSTANT_USED_AS_FUNCTION",

@@ -579,11 +579,19 @@ void EditorProperty::_notification(int p_what) {
 				draw_style_box(selected ? theme_cache.background_selected : theme_cache.background, Rect2(Vector2(), size));
 			}
 
+			// HACK: only subproperties have their split_ratio set to 0.0.
+			bool sub_property = Math::is_zero_approx(get_name_split_ratio());
+			Ref<StyleBox> style = theme_cache.child_background;
+			// Only parent properties style.
+			if (is_read_only() && !sub_property) {
+				style = theme_cache.read_only_child_background;
+			}
+
 			if (draw_top_bg && right_child_rect != Rect2() && draw_background) {
-				draw_style_box(theme_cache.child_background, right_child_rect);
+				draw_style_box(style, right_child_rect);
 			}
 			if (bottom_child_rect != Rect2() && draw_background) {
-				draw_style_box(theme_cache.child_background, bottom_child_rect);
+				draw_style_box(style, bottom_child_rect);
 			}
 
 			Color color;
@@ -3940,16 +3948,27 @@ void EditorPaginator::update(int p_page, int p_max_page) {
 
 	// Update page number and page count.
 	page_line_edit->set_text(vformat("%d", page + 1));
-	page_count_label->set_text(vformat("/ %d", max_page + 1));
+	page_count_label->set_text(vformat("%d", max_page + 1));
 }
 
 void EditorPaginator::_notification(int p_what) {
 	switch (p_what) {
 		case NOTIFICATION_THEME_CHANGED: {
-			first_page_button->set_button_icon(get_editor_theme_icon(SNAME("PageFirst")));
-			prev_page_button->set_button_icon(get_editor_theme_icon(SNAME("PagePrevious")));
-			next_page_button->set_button_icon(get_editor_theme_icon(SNAME("PageNext")));
-			last_page_button->set_button_icon(get_editor_theme_icon(SNAME("PageLast")));
+			if (get_parent_control()->is_layout_rtl()) {
+				first_page_button->set_button_icon(get_editor_theme_icon(SNAME("PageLast")));
+				prev_page_button->set_button_icon(get_editor_theme_icon(SNAME("PageNext")));
+				next_page_button->set_button_icon(get_editor_theme_icon(SNAME("PagePrevious")));
+				last_page_button->set_button_icon(get_editor_theme_icon(SNAME("PageFirst")));
+			} else {
+				first_page_button->set_button_icon(get_editor_theme_icon(SNAME("PageFirst")));
+				prev_page_button->set_button_icon(get_editor_theme_icon(SNAME("PagePrevious")));
+				next_page_button->set_button_icon(get_editor_theme_icon(SNAME("PageNext")));
+				last_page_button->set_button_icon(get_editor_theme_icon(SNAME("PageLast")));
+			}
+		} break;
+
+		case NOTIFICATION_TRANSLATION_CHANGED: {
+			page_separator_label->set_text(TTR("/", "Editor Paginator"));
 		} break;
 	}
 }
@@ -3980,7 +3999,11 @@ EditorPaginator::EditorPaginator() {
 	page_line_edit->add_theme_constant_override("minimum_character_width", 2);
 	add_child(page_line_edit);
 
+	page_separator_label = memnew(Label);
+	add_child(page_separator_label);
+
 	page_count_label = memnew(Label);
+	page_count_label->set_accessibility_name(TTRC("Page Count"));
 	page_count_label->set_focus_mode(FOCUS_ACCESSIBILITY);
 	add_child(page_count_label);
 
@@ -4119,6 +4142,7 @@ void EditorInspector::initialize_property_theme(EditorProperty::ThemeCache &p_ca
 	p_cache.background = p_control->get_theme_stylebox(SNAME("bg"), SNAME("EditorProperty"));
 	p_cache.background_selected = p_control->get_theme_stylebox(SNAME("bg_selected"), SNAME("EditorProperty"));
 	p_cache.child_background = p_control->get_theme_stylebox(SNAME("child_bg"), SNAME("EditorProperty"));
+	p_cache.read_only_child_background = p_control->get_theme_stylebox(SNAME("read_only_child_bg"), SNAME("EditorProperty"));
 	p_cache.hover = p_control->get_theme_stylebox(SceneStringName(hover), SceneStringName(FlatButton));
 
 	p_cache.key_icon = p_control->get_editor_theme_icon(SNAME("Key"));

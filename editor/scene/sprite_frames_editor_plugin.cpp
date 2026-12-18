@@ -1334,7 +1334,7 @@ void SpriteFramesEditor::_animation_paste() {
 	undo_redo->add_do_method(frames.ptr(), "set_animation_speed", new_name, clipboard_anim->speed);
 	undo_redo->add_do_method(frames.ptr(), "set_animation_loop", new_name, clipboard_anim->loop);
 
-	for (ClipboardSpriteFrames::Frame &frame : clipboard_anim->frames) {
+	for (const ClipboardSpriteFrames::Frame &frame : clipboard_anim->frames) {
 		undo_redo->add_do_method(frames.ptr(), "add_frame", new_name, frame.texture, frame.duration);
 	}
 
@@ -2283,6 +2283,7 @@ SpriteFramesEditor::SpriteFramesEditor() {
 	animations->connect("cell_selected", callable_mp(this, &SpriteFramesEditor::_animation_selected), CONNECT_DEFERRED);
 	animations->connect("item_edited", callable_mp(this, &SpriteFramesEditor::_animation_name_edited));
 	animations->set_theme_type_variation("TreeSecondary");
+	animations->add_theme_constant_override("item_margin", 0);
 	animations->set_allow_reselect(true);
 
 	add_anim->set_shortcut_context(animations);

@@ -40,6 +40,7 @@
 #include "core/os/os.h"
 #include "core/profiling/profiling.h"
 #include "core/variant/container_type_validate.h"
+#include "core/variant/type_helpers.h"
 
 static bool _gdscript_value_satisfies_trait(const Variant& p_value, const StringName& p_trait_name) {
 	if (RGIndex::ProgramIndexService* index_service = RGIndex::ProgramIndexService::get_singleton()) {
@@ -96,16 +97,6 @@ static bool _profile_count_as_native(const Object *p_base_obj, const StringName 
 	return ClassDB::has_method(cname, p_methodname, false);
 }
 
-static String _get_element_type(Variant::Type builtin_type, const StringName &native_type, const Ref<Script> &script_type) {
-	if (script_type.is_valid() && script_type->is_script_valid()) {
-		return GDScript::debug_get_script_name(script_type);
-	} else if (native_type != StringName()) {
-		return native_type.string();
-	} else {
-		return Variant::get_type_name(builtin_type);
-	}
-}
-
 static String _get_var_type(const Variant *p_var) {
 	String basestr;
 
@@ -134,14 +125,14 @@ static String _get_var_type(const Variant *p_var) {
 			basestr = "Array";
 			const Array *p_array = VariantInternal::get_array(p_var);
 			if (p_array->is_typed()) {
-				basestr += "[" + _get_element_type((Variant::Type)p_array->get_typed_builtin(), p_array->get_typed_class_name(), p_array->get_typed_script()) + "]";
+				basestr += "[" + VariantTypeHelpers::get_display_name(p_array->get_element_type()) + "]";
 			}
 		} else if (p_var->get_type() == Variant::DICTIONARY) {
 			basestr = "Dictionary";
 			const Dictionary *p_dictionary = VariantInternal::get_dictionary(p_var);
 			if (p_dictionary->is_typed()) {
-				basestr += "[" + _get_element_type((Variant::Type)p_dictionary->get_typed_key_builtin(), p_dictionary->get_typed_key_class_name(), p_dictionary->get_typed_key_script()) +
-						", " + _get_element_type((Variant::Type)p_dictionary->get_typed_value_builtin(), p_dictionary->get_typed_value_class_name(), p_dictionary->get_typed_value_script()) + "]";
+				basestr += "[" + VariantTypeHelpers::get_display_name(p_dictionary->get_key_type()) +
+						", " + VariantTypeHelpers::get_display_name(p_dictionary->get_value_type()) + "]";
 			}
 		} else {
 			basestr = Variant::get_type_name(p_var->get_type());
@@ -149,6 +140,15 @@ static String _get_var_type(const Variant *p_var) {
 	}
 
 	return basestr;
+}
+
+static String _get_element_type(Variant::Type p_builtin_type, const StringName& p_native_type, const Ref<Script>& p_script_type) {
+	if (p_script_type.is_valid() && p_script_type->is_script_valid()) {
+		return GDScript::debug_get_script_name(p_script_type);
+	} else if (p_native_type != StringName()) {
+		return p_native_type;
+	}
+	return Variant::get_type_name(p_builtin_type);
 }
 
 ///no more "Array[Array]" diagnostics, you get the full signature now!
@@ -793,7 +793,7 @@ Variant GDScriptFunction::call(GDScriptInstance *p_instance, const Variant **p_a
 #endif
 
 	GDScriptLanguage::CallLevel call_level;
-	GDScriptLanguage::get_singleton()->enter_function(&call_level, p_instance, this, stack, &ip, &line);
+	GDScriptLanguage::get_singleton()->enter_function(&call_level, p_instance, this, stack, &line);
 
 #ifdef DEBUG_ENABLED
 #define GD_ERR_BREAK(m_cond) \
@@ -1865,12 +1865,12 @@ Variant GDScriptFunction::call(GDScriptInstance *p_instance, const Variant **p_a
 				GET_VARIANT_PTR(src, 1);
 
 #ifdef DEBUG_ENABLED
-				GET_VARIANT_PTR(type, 2);
-				GDScriptNativeClass *nc = Object::cast_to<GDScriptNativeClass>(type->operator Object *());
-				GD_ERR_BREAK(!nc);
+				GD_ERR_BREAK(_code_ptr[ip + 3] < 0 || _code_ptr[ip + 3] >= _global_names_count);
+				const StringName &type = _global_names_ptr[_code_ptr[ip + 3]];
+
 				if (src->get_type() != Variant::OBJECT && src->get_type() != Variant::NIL) {
 					err_text = "Trying to assign value of type '" + Variant::get_type_name(src->get_type()) +
-							"' to a variable of type '" + nc->get_name() + "'.";
+							"' to a variable of type '" + type + "'.";
 					OPCODE_BREAK;
 				}
 
@@ -1882,9 +1882,9 @@ Variant GDScriptFunction::call(GDScriptInstance *p_instance, const Variant **p_a
 						OPCODE_BREAK;
 					}
 
-					if (src_obj && !src_obj->is_class(nc->get_name())) {
+					if (src_obj && !src_obj->is_class(type)) {
 						err_text = "Trying to assign value of type '" + src_obj->get_class_name() +
-								"' to a variable of type '" + nc->get_name() + "'.";
+								"' to a variable of type '" + type + "'.";
 						OPCODE_BREAK;
 					}
 				}
@@ -1986,10 +1986,9 @@ Variant GDScriptFunction::call(GDScriptInstance *p_instance, const Variant **p_a
 				CHECK_SPACE(4);
 				GET_VARIANT_PTR(src, 0);
 				GET_VARIANT_PTR(dst, 1);
-				GET_VARIANT_PTR(to_type, 2);
 
-				GDScriptNativeClass *nc = Object::cast_to<GDScriptNativeClass>(to_type->operator Object *());
-				GD_ERR_BREAK(!nc);
+				GD_ERR_BREAK(_code_ptr[ip + 3] < 0 || _code_ptr[ip + 3] >= _global_names_count);
+				const StringName &to_type = _global_names_ptr[_code_ptr[ip + 3]];
 
 #ifdef DEBUG_ENABLED
 				if (src->operator Object *() && !src->get_validated_object()) {
@@ -2003,7 +2002,7 @@ Variant GDScriptFunction::call(GDScriptInstance *p_instance, const Variant **p_a
 #endif
 				Object *src_obj = src->operator Object *();
 
-				if (src_obj && !src_obj->is_class(nc->get_name())) {
+				if (src_obj && !src_obj->is_class(to_type)) {
 					*dst = Variant(); // invalid cast, assign NULL
 				} else {
 					*dst = *src;
@@ -2193,7 +2192,6 @@ Variant GDScriptFunction::call(GDScriptInstance *p_instance, const Variant **p_a
 				ip += instr_arg_count;
 
 				int argc = _code_ptr[ip + 1];
-
 				const int validator_idx = _code_ptr[ip + 2];
 				GD_ERR_BREAK(validator_idx < 0 || validator_idx >= _container_validators_count);
 				ContainerTypeValidate expected_storage;
@@ -3391,14 +3389,13 @@ Variant GDScriptFunction::call(GDScriptInstance *p_instance, const Variant **p_a
 				CHECK_SPACE(3);
 				GET_VARIANT_PTR(r, 0);
 
-				GET_VARIANT_PTR(type, 1);
-				GDScriptNativeClass *nc = Object::cast_to<GDScriptNativeClass>(type->operator Object *());
-				GD_ERR_BREAK(!nc);
+				GD_ERR_BREAK(_code_ptr[ip + 2] < 0 || _code_ptr[ip + 2] >= _global_names_count);
+				const StringName &type = _global_names_ptr[_code_ptr[ip + 2]];
 
 				if (r->get_type() != Variant::OBJECT && r->get_type() != Variant::NIL) {
 #ifdef DEBUG_ENABLED
 					err_text = vformat(R"(Trying to return a value of type "%s" from a function whose return type is "%s".)",
-							_get_var_type(r), nc->get_name());
+							_get_var_type(r), type);
 #endif // DEBUG_ENABLED
 					OPCODE_BREAK;
 				}
@@ -3414,10 +3411,10 @@ Variant GDScriptFunction::call(GDScriptInstance *p_instance, const Variant **p_a
 #else
 				Object *ret_obj = r->operator Object *();
 #endif // DEBUG_ENABLED
-				if (ret_obj && !ret_obj->is_class(nc->get_name())) {
+				if (ret_obj && !ret_obj->is_class(type)) {
 #ifdef DEBUG_ENABLED
 					err_text = vformat(R"(Trying to return a value of type "%s" from a function whose return type is "%s".)",
-							_get_var_type(r), nc->get_name());
+							_get_var_type(r), type);
 #endif // DEBUG_ENABLED
 					OPCODE_BREAK;
 				}
@@ -3617,7 +3614,7 @@ Variant GDScriptFunction::call(GDScriptInstance *p_instance, const Variant **p_a
 
 				Vector2i *bounds = VariantInternal::get_vector2i(container);
 
-				VariantInternal::initialize(counter, Variant::FLOAT);
+				VariantInternal::initialize(counter, Variant::INT);
 				*VariantInternal::get_int(counter) = bounds->x;
 
 				if (bounds->x < bounds->y) {
@@ -3840,7 +3837,8 @@ Variant GDScriptFunction::call(GDScriptInstance *p_instance, const Variant **p_a
 
 #ifdef DEBUG_ENABLED
 				if (ref.size() != 1 || ce.error != Callable::CallError::CALL_OK) {
-					err_text = vformat(R"(There was an error calling "_iter_next" on iterator object of type "%s".)", GDScript::debug_get_script_name(obj->get_script_instance()->get_script()));
+					// TODO: Output type of object instead of the object after GH-125022. (Also add test after message does not contain object id.)
+					err_text = vformat(R"(There was an error calling "_iter_next" on iterator object of type "%s".)", obj);
 					OPCODE_BREAK;
 				}
 #endif
@@ -3855,7 +3853,8 @@ Variant GDScriptFunction::call(GDScriptInstance *p_instance, const Variant **p_a
 					*iterator = obj->callp(CoreStringName(_iter_get), const_cast<const Variant **>(&state_ptr), 1, ce);
 #ifdef DEBUG_ENABLED
 					if (ce.error != Callable::CallError::CALL_OK) {
-						err_text = vformat(R"(There was an error calling "_iter_get" on iterator object of type "%s".)", GDScript::debug_get_script_name(obj->get_script_instance()->get_script()));
+						// TODO: Output type of object instead of the object after GH-125022. (Also add test after message does not contain object id.)
+						err_text = vformat(R"(There was an error calling "_iter_get" on iterator object of type "%s".)", obj);
 						OPCODE_BREAK;
 					}
 #endif
@@ -4199,7 +4198,8 @@ Variant GDScriptFunction::call(GDScriptInstance *p_instance, const Variant **p_a
 
 #ifdef DEBUG_ENABLED
 				if (VariantInternal::get_array(state)->size() != 1 || ce.error != Callable::CallError::CALL_OK) {
-					err_text = vformat(R"(There was an error calling "_iter_next" on iterator object of type "%s".)", GDScript::debug_get_script_name(obj->get_script_instance()->get_script()));
+					// TODO: Output type of object instead of the object after GH-125022. (Also add test after message does not contain object id.)
+					err_text = vformat(R"(There was an error calling "_iter_next" on iterator object of type "%s".)", obj);
 					OPCODE_BREAK;
 				}
 #endif
@@ -4215,7 +4215,8 @@ Variant GDScriptFunction::call(GDScriptInstance *p_instance, const Variant **p_a
 					*iterator = obj->callp(CoreStringName(_iter_get), const_cast<const Variant **>(&state_ptr), 1, ce);
 #ifdef DEBUG_ENABLED
 					if (ce.error != Callable::CallError::CALL_OK) {
-						err_text = vformat(R"(There was an error calling "_iter_get" on iterator object of type "%s".)", GDScript::debug_get_script_name(obj->get_script_instance()->get_script()));
+						// TODO: Output type of object instead of the object after GH-125022. (Also add test after message does not contain object id.)
+						err_text = vformat(R"(There was an error calling "_iter_get" on iterator object of type "%s".)", obj);
 						OPCODE_BREAK;
 					}
 #endif
@@ -4376,6 +4377,7 @@ Variant GDScriptFunction::call(GDScriptInstance *p_instance, const Variant **p_a
 				line = _code_ptr[ip + 1];
 				ip += 2;
 
+#ifdef DEBUG_ENABLED
 				if (EngineDebugger::is_active()) {
 					// line
 					bool do_break = false;
@@ -4399,6 +4401,7 @@ Variant GDScriptFunction::call(GDScriptInstance *p_instance, const Variant **p_a
 
 					EngineDebugger::get_singleton()->line_poll();
 				}
+#endif
 			}
 			DISPATCH_OPCODE;
 

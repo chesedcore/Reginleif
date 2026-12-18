@@ -388,7 +388,7 @@ class GDScriptByteCodeGenerator : public GDScriptCodeGenerator {
 		lambdas_map[p_lambda_function] = pos;
 		return pos;
 	}
-
+	
 	CallTarget get_call_target(const Address &p_target, Variant::Type p_type = Variant::NIL);
 
 	int address_of(const Address &p_address) {

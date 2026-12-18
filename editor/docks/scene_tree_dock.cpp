@@ -3151,6 +3151,7 @@ void SceneTreeDock::_delete_confirm(bool p_cut) {
 		undo_redo->add_undo_method(scene_tree, "update_tree");
 		undo_redo->add_undo_reference(edited_scene);
 	} else {
+		selection.sort_custom<Node::Comparator>();
 		// Delete nodes.
 		for (Node *n : selection) {
 			if (!n->is_inside_tree() || !n->get_parent()) {
@@ -3179,7 +3180,6 @@ void SceneTreeDock::_delete_confirm(bool p_cut) {
 		}
 
 		if (delete_tracks_checkbox->is_pressed() || p_cut) {
-			selection.sort_custom<Node::Comparator>(); // Sort nodes to keep positions.
 			HashMap<Node *, NodePath> path_renames;
 
 			// Delete from animations.
@@ -3852,7 +3852,7 @@ bool SceneTreeDock::_check_node_recursive(Variant &r_variant, Node *p_node, Node
 
 void SceneTreeDock::set_edited_scene(Node *p_scene) {
 	edited_scene = p_scene;
-	scene_tree->set_selected(nullptr, false);
+	scene_tree->clear_tree();
 	_update_create_root_dialog_visibility();
 }
 
@@ -4830,17 +4830,12 @@ void SceneTreeDock::attach_script_to_selected(bool p_extend) {
 	String inherits = selected->get_class();
 
 	if (p_extend && existing.is_valid() && !existing->is_built_in()) {
-		for (int i = 0; i < ScriptServer::get_language_count(); i++) {
-			ScriptLanguage *l = ScriptServer::get_language(i);
-			if (l->get_type() == existing->get_class()) {
-				String name = l->get_global_class_name(existing->get_path());
-				if (ScriptServer::is_global_class(name) && EDITOR_GET("docks/scene_tree/derive_script_globals_by_name").operator bool()) {
-					inherits = name;
-				} else if (l->can_inherit_from_file()) {
-					inherits = "\"" + existing->get_path() + "\"";
-				}
-				break;
-			}
+		ScriptLanguage *language = existing->get_language();
+		String name = language->get_global_class_name(existing->get_path());
+		if (!name.is_empty() && EDITOR_GET("docks/scene_tree/derive_script_globals_by_name").operator bool()) {
+			inherits = name;
+		} else if (language->can_inherit_from_file()) {
+			inherits = "\"" + existing->get_path() + "\"";
 		}
 	} else if (p_extend) {
 		return;

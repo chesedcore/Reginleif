@@ -51,11 +51,10 @@
 #include "core/string/string_builder.h"
 #endif
 
-
 class GDScriptImpl;
 class GDScriptParserRef;
 
-class GDScriptParser {
+class GDScriptParser final {
 	struct AnnotationInfo;
 
 public:
@@ -234,8 +233,6 @@ public:
 		bool is_typed_container_type() const;
 
 		GDScriptParser::DataType get_typed_container_type() const;
-
-		bool can_reference(const DataType &p_other) const;
 
 		bool operator==(const DataType &p_other) const {
 			if (type_source == UNDETECTED || p_other.type_source == UNDETECTED) {
@@ -1313,8 +1310,6 @@ public:
 	};
 
 	struct SuiteNode : public Node {
-		DataType suite_type;
-
 		SuiteNode *parent_block = nullptr;
 		LocalVector<Node *> statements;
 		struct Local {
@@ -1397,6 +1392,7 @@ public:
 		FunctionNode *parent_function = nullptr;
 		IfNode *parent_if = nullptr;
 
+		Node *unreachable_code_start = nullptr;
 		bool has_return = false;
 		bool has_continue = false;
 		bool has_unreachable_code = false; // Just so warnings aren't given more than once per block.
@@ -1997,7 +1993,7 @@ public:
 		void print_for(const ForNode *p_for);
 		void print_function(const FunctionNode *p_function, const String &p_context = "Function");
 		void print_get_node(const GetNodeNode *p_get_node);
-		void print_if(const IfNode *p_if, bool p_is_elif = false);
+		void print_if(const IfNode *p_if);
 		void print_identifier(const IdentifierNode *p_identifier);
 		void print_lambda(const LambdaNode *p_lambda);
 		void print_literal(const LiteralNode *p_literal);
