@@ -217,7 +217,8 @@ GDScriptFunction *GDScriptByteCodeGenerator::write_end() {
 	append_opcode(GDScriptFunction::OPCODE_END);
 
 #ifdef DEBUG_ENABLED
-	for (GDScriptFunction::InlineCall& call : function->inline_calls) {
+	for (int i = 0; i < function->inline_calls.size(); i++) {
+		GDScriptFunction::InlineCall& call = function->inline_calls.write[i];
 		if (call.result_temporary >= 0) {
 			call.result_address = call.result_temporary + max_locals + GDScriptFunction::FIXED_ADDRESSES_MAX;
 		}

@@ -438,7 +438,7 @@ static bool generate_class_index_recursive(const String &p_dir) {
 }
 
 static bool verify_utils_global_class_static_methods(const String& p_source_dir) {
-	const String expected_utils_path = p_source_dir.path_join("utils.notest.gd");
+	const String expected_utils_path = p_source_dir.path_join("utils.notest.gd").simplify_path();
 	if (!FileAccess::exists(expected_utils_path)) {
 		return true;
 	}
@@ -448,7 +448,7 @@ static bool verify_utils_global_class_static_methods(const String& p_source_dir)
 			"Expected utils.notest.gd to register the global class Utils.");
 
 	const String utils_path = ScriptServer::get_global_class_path(utils_class_name);
-	ERR_FAIL_COND_V_MSG(!GDScript::is_canonically_equal_paths(utils_path, expected_utils_path), false,
+	ERR_FAIL_COND_V_MSG(!GDScript::is_canonically_equal_paths(utils_path.simplify_path(), expected_utils_path), false,
 			"Global class Utils resolved to " + utils_path + " instead of " + expected_utils_path + ".");
 
 	GDScriptCache::remove_script(utils_path);

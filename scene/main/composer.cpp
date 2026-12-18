@@ -577,7 +577,8 @@ void Composer::_queue_dependency_check() {
 }
 
 void Composer::_revalidate() {
-	for (Entry& e : entries) {
+	for (int i = 0; i < entries.size(); i++) {
+		Entry& e = entries.write[i];
 		Component* comp = Object::cast_to<Component>(ObjectDB::get_instance(e.id));
 		if (comp == nullptr) {
 			continue;
