@@ -22,7 +22,7 @@ class B extends A:
 
 var a := A.new()
 var ref_counted := RefCounted.new()
-
+@warning_ignore_start("return_value_discarded")
 func test():
 	print("=== Invalid Array return ===")
 	(func t() -> Array[int]: return untyped_array).call()

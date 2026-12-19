@@ -5441,9 +5441,11 @@ void GDScriptAnalyzer::reduce_call(GDScriptParser::CallNode *p_call, bool p_is_a
 				script_defines_method = base_script->has_method(p_call->function_name);
 			}
 		}
-		if (!is_constructor && !script_defines_method && base_type.kind != GDScriptParser::DataType::BUILTIN && base_type.native_type != StringName()) {
+		
+		if (!is_constructor && !script_defines_method && base_type.kind != GDScriptParser::DataType::BUILTIN && base_type.kind != GDScriptParser::DataType::ENUM && base_type.native_type != StringName()) {
 			native_generic = GenericMethods::find(base_type.native_type, p_call->function_name);
 		}
+
 		p_call->native_generic = native_generic;
 		if (native_generic != nullptr) {
 			{
