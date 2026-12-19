@@ -26,7 +26,6 @@ If you don't want to go through the hassle of all that, I periodically throw a f
 **It is not guaranteed that the latest release matches nightly.** Compile yourself for the latest version or request another release if it seems too stale.
 
 ## Shit I want to add
-- strongly typed callables
 - sum types
 - errors as values
 - exhaustive pattern matching
@@ -34,10 +33,17 @@ If you don't want to go through the hassle of all that, I periodically throw a f
 
 ## Shit I added
 - type narrowing
-- generics (currently only type-erased)
+- generics
 - nested types
 - completely optional braces {} based scoping
-- traits (first pass + optimisation passes)
+- traits
+- typed callables
+- typed signals
+- shorthand lambda syntax
+- extra annotations
+- dedicated (non-hacky) node-based component system
+- user-facing decompilation
+- function extraction
 - some minor syntax niceties
 - some nontrivial optimisations
 - some PRs I merged that targeted upstream
@@ -49,7 +55,7 @@ Not a feature you 'use' per se, but static analysis now becomes smarter.
 `is Type` type checks now 'narrow' the type in their branch.
 
 ```gdscript
-var node := get_node(...)
+var x := get_node(...)
 if x is Node2D:
     print(x.position)
 ```
@@ -96,7 +102,7 @@ class_name Box[T]
 var val: T
 
 func _init(arg: T) -> void:
-	arg = val
+	val = arg
 ```
 
 multiple parameters are also allowed in the declaration, as such:
@@ -250,7 +256,6 @@ func is_rolling() -> bool
 
 now any type that wants to implement this trait must necessarily implement a `roll()` method and a `is_rolling()` method, as was specified by the trait contract.
 
-
 #### how to implement a trait
 you can 'implement'(`impl`) a trait `for` a target type with this syntax: `impl TraitName for TargetType:`
 ```gdscript
@@ -351,6 +356,227 @@ func thing(y: impl Rollable) -> void:
 these are both dynamically dispatched types, so x and y are allowed to be different concrete types. it is more flexible but owing to dyn dispatch is less performant.
 
 i invite you to read the source in modules/gdscript/gdscript_trait_analyzer for a more thorough rundown on how this works. behind the hood, dynamic trait dispatch creates a hidden generic to facilitate passing generic args. of course, you can always ask me for implementation details too.
+
+### typed callables
+Typed callables are a feature that let you assign "typedness" to your `Callable` objects. This means that once a `Callable` is typed, it is impossible to pass in the wrong number of the arguments, or the wrong type of arguments, for correctness purposes. Sadly, this was not possible in vanilla Godot, ah well, because the `Callable` signature erases arguments at its creation and call boundary.
+
+#### typed callable syntax
+`Callable` by itself is the stock 'type-erased' lambda that Godot uses.
+`Callable[] -> void` is a lambda that takes in no arguments, and returns nothing (void).
+`Callable[]` is a lambda that takes in no arguments, and returns nothing, similar to the above. It is a shorter way to write the above, simply omit the return type for void returns :)
+`Callable[int]` is a lambda that takes in exactly 1 int, and returns nothing.
+`Callable[int, int]` is a lambda that takes in exactly two ints, and returns nothing.
+`Callable[int] -> String` is a lambda that takes in 1 int, and returns a String.
+
+use `.call()` to invoke these typed lambdas, as you would in stock Godot. `.call()` and `.callv()` are currently type checked for correctness :>
+
+#### wacky typed callable signature morphing behaviour
+In order to maintain correctness with `.bind()` and `.unbind()`, these functions 'morph' the signature of the typed callable:
+```gdscript
+var callable: Callable[String] -> String = some_func
+var callable_after_bind: Callable[] -> String = callable.bind(some_str)
+```
+`.bind()` knocks off an argument...
+
+```gdscript
+var callable: Callable[] -> String = some_func
+var callable_after_unbind: Callable[Variant] -> String = callable.unbind(1)
+```
+and `.unbind()` slots in a `Variant` placeholder in place of the unbound arg.
+
+### typed signals
+Type your signals as you normally would in vanilla Godot and they are now properly type checked! Similar to the typed callables from above, additionally, `.connect()` and `.emit()` are now type checked properly :>
+Typed signals work in close sequence with typed callables. When passing in a func whose origin can be explicitly identified from context, you'll get proper type checking as is expected!
+
+```gdscript
+signal something_happened(what: int)
+
+func _ready() -> void {
+	something_happened.emit("aaa") #error!
+	something_happened.connect(func(x: String) -> void: print(x)) #error!
+}
+```
+
+There's not really much else to this feature besides a bit more gimped static analysis, ah hah.
+
+### lambda syntax shorthand
+Are you also INCREDIBLY fucking tired like me of having to state the exact argument type and the return type to go along with having to turn on "untyped declaration" error? Weeeell, I've tried to fix that!
+
+inspired from a certain other language (it's a running joke atp), you can now have 'smart' lambdas that automatically 'know what you mean' by inferring the argument type and the return type from the flow of context!
+
+quite simply! use `|` to wrap in your arguments, and then write the actual expr. For example, `|x| x` would be, "take in x, return x".
+```gdscript
+var a: Callable[int] -> int = |y| y                             #takes an int, returns an int 
+var b: Callable[] = || print(3)                                 #takes nothing, returns nothing
+var c: Callable[String, String] -> int = |x, y| int(x) + int(y) #takes two strings, returns an int 
+```
+If the types cannot be inferred, you can also use `: Type` on the arguments (as is usual) to force a type.
+
+You can use `{}` to have multiple statements:
+```gdscript
+var a: Callable[int] -> int = |x| { var b := 2; return x + b }
+```
+
+#### why the fuck would you do that?
+It's just syntactical sugar. Consider a bit of a contrived example, a lambda to sort custom on an array of numbers. on vanilla godot, you'd have to do:
+```gdscript
+arr.sort_custom(func(a: int, b: int) -> bool: return a < b)
+```
+
+Now, with this shorthand, you can do:
+```gdscript
+arr.sort_custom(|a, b| a < b)
+```
+In reality these usages are very context specific owing to the nature of lambdas being closures intended to capture surrounding context.
+
+I personally believe that non-clunky lambdas are a huuuge plus for usability.
+
+### extra annotations
+I don't like that the Node tree reference access system is held up by nothing but duck-typing, sooo I've decided to add some annotations to make it a little saner to use.
+
+#### `@attach_to()`
+Use it as such:
+```gdscript
+@attach_to(Control)
+class_name Balls extends Node
+```
+This makes it so that `Balls` can only be attached as a child of a `Control` node and nothing else, and static analysis treats `get_parent()` as magically returning a `Control`. This contract is statically checked at start-up time by the scene tree and will fail if this contract is violated in debug builds!
+
+I consider it a 'proof of interface' that makes `get_parent()` a lot less of a footgun.
+
+You can use `@attach_to(impl Trait)` to make it so that it attaches to a node fulfilling that trait bound.
+
+There's a few new annotations too that are specific to another feature that I'll explain in the next section.
+
+### dedicated (non-hacky) node-based component system
+In this section, we'll talk about two new nodes, `Composer` and `Component`. if you want to skip out on motivation just go read the [Composer and Components](#spawning-a-component) part of the readme.
+
+#### motivation
+I had a bit of a quarrel about how dogshit `get_parent()` is in general with a teammate, who REALLY preferred easy 'drag-and-drop' componentisation using the scene tree. She genuinely hated having to define an external contract on another node by attaching a new script and just normally using dependency injection, instead preferring to use the foot-facing grapeshot cannon that is `get_parent()`.
+
+##### but monarch, what the fuck is so wrong with `get_parent()`?
+
+nothing, *as a function*. the problem is what it makes you do with it. look at this very normal piece of godot:
+```gdscript
+#health.gd, a "component" you drag onto things
+func _ready() -> void:
+	var body := get_parent() as CharacterBody2D
+	body.velocity = Vector2.ZERO
+```
+notice, this script has an invisible requirement! "oi, my parent must be a CharacterBody2D, or i explode," that requirement is written down **nowhere**. not in the type system, not in the editor, not in the scene dock, not in your players' hands. It lives in your smelly cramped head, and in the head of whoever you told in discord 4 months ago lmao
+
+sooo what happens next?
+
+- you hit F6 to test the scene on its own, blah blah. parent is a `Window`. `as` thundercunts the value into `null`. crashes on the next line, nowhere near the actual mistake, as is tradition.
+- you wrap the body in a `Node2D` called "Visuals" to organise the tree. every `get_parent()` underneath it is now wrong, and you don't know which ones violate this unless you manually check everything... fuck.
+- a teammate drags `health.gd` onto a `StaticBody2D`. no error until that exact code path runs. maybe in a playtest. maybe in front of someone. someone who could be your target player!
+- you write `get_parent().get_parent()` once. we've all done it. i'm so sorry dude.
+
+the real issue is that `get_parent()` makes your code depend on **where a node sits in the tree** instead of **what it can do**. position is the most fragile thing in a scene file, since it's the thing you rearrange constantly. and because it returns a plain `Node`, static analysis can't help you. every line after it is unsafe, and you can see the editor give up on it.
+
+godot's own advice is "call down, signal up", and it's good advice! :D `get_parent()` is a way of calling *up*, which is the direction the engine (by documentation lmao) itself tells you not to go.
+
+##### ok but why did she want it then?
+
+because she's not wrong about the *workflow!* dragging a `Health` node onto an enemy and having it just work is genuinely the best way to compose behaviour in godot, nod nod. the scene tree is a great component system with one missing piece, ah well, that the component has no way to say what it needs from its host, so the only tool left is, ah well, guessing.
+
+dependency injection fixes the safety problem but costs her the drag-and-drop, so she (reasonably) hated it.
+
+the goal is to keep the drag-and-drop and make the guess a **checked contract!**. that's what `@attach_to` does in small, and what `Composer` and `Component` do in full! (along with a few other annotations that I will discuss)
+
+##### Spawning a Component
+A `Component` is a node that can only exist under a `Composer` meaningfully. If you tried to add it as a child of a plain node, it'll automatically spawn a Composer parent for you first.
+
+##### Components and hosts
+The Component has a Node variable called `host` that is injected into it via the Composer. That `host`, is the node that the Composer is attached to.
+
+For example:
+```
+Node2D
+-- Composer
+-- -- Component
+```
+In that setup above, the Component's `host` variable, will resolve to the `Node2D`. The Composer grabs that parent, and shoves it into the Component's host. You don't need to `get_parent()` to get access to whatever `host` this structure is attached to, simply access the `host`.
+
+##### Virtual methods on Components
+Component has its own versions of `_ready` and `_process` and the other goodstuff that you already know about. Of course, `_ready` and such also exist for niche cases, but I'd recommend you use these instead:
+
+1. `_on_attach()` instead of `_ready()`
+2. `_on_detach()` instead of `_exit_tree()`
+3. `_tick(delta: float)` instead of `_process(delta: float)`
+4. `_physics_tick(delta: float)` instead of `_physics_process(delta: float)`
+
+Well, what is the difference?
+
+Twenty nodes with their own `_process` will all execute the code in `_process` within their own nodes. This is slower.
+
+Twenty components with their own `_tick` will not execute their own `_tick` callbacks, the Composer instead will execute these callbacks for all of the components that are attached to it. This is, of course, faster, because it's only one node executing all these callbacks by themselves! It's an analogue to ECS if you know about those.
+
+In order to continuously spin the Node2D, I'd write this on my component:
+```gdscript
+class_name Rotato extends Component
+
+func _tick(delta: float) -> void {
+	host.rotation += 30 * delta
+}
+```
+Hit play, and then watch it rotate. Wheee!
+
+Notice that this is duck-typed still. `host` is a Node, which may or may not have a `.rotation` property on it. Hmm, what can we do about that?
+
+##### `@attach_to` in a Component
+When you use `@attach_to` in a component, it works differently, meaning, "apply this restriction to the composer responsible," NOT "this component can only be attached to that node".
+
+This is very convenient, because it lets us break free of the duck typing pitfall from our earlier code.
+```gdscript
+@attach_to(Node2D)
+class_name Rotato extends Component
+
+func _tick(delta: float) -> void {
+	host.rotation += 30 * delta
+}
+```
+`host` is now magically treated to be a `Node2D` instead because of the `@attach_to(Node2D)` contract. Which has a `.rotation` component, and therefore, it is no longer duck typed! iiisn't that great?
+
+##### `@requires` for absolute requirement
+Imagine we want a component that must necessarily require another component to function. You can indicate this hard dependency using `@requires`:
+```gdscript
+class_name Book extends Component
+
+@requires var pen: Pen
+```
+You don't need to initialise this `pen` variable, as the Composer will do that for you automatically. 
+This restriction is statically checked by the editor, much like how `@attach_to` is. 
+You must provide a `Pen` sibling to this `Book` node.
+
+##### `@if_present` for conditional requirement
+This indicates an optional, soft dependency on another component.
+```gdscript
+class_name Missile extends Component
+
+@if_present var modifier: Modifier
+```
+`modifier` will be `null` if it's not present as a sibling. It is optional, so it is on you to check it.
+
+##### checking if components exist from the composer
+The composer can check if a certain component is on it or not. Use the `get_component[T: Component]()` function present on the composer for it:
+```gdscript
+class_name Example extends Composer
+
+func _ready() -> void {
+	var rotato := get_component::[Rotato]()
+	print(rotato)
+}
+```
+This will print the `Rotato` component if a Component node of that class exists under this composer.
+
+And thaaaat's pretty much it for the composition system!
+
+### user facing decompilation
+Click on the new Reginleif tab, then hit the 'View decompilation...' on the script editor to see a decompilation of your script, with all the opcodes involved! Pretty good for people who know what they're missing around with. 
+
+### extract function
+In a function, select some piece of code, then hit `ctrl`+`alt`+`M` to open up a dialogue box to extract that piece of code away into another function. It's an immensely handy shortcut :> Of course, this can also be accessed from the Reginleif tab. 
 
 ### syntactical sugar
 
