@@ -8937,6 +8937,7 @@ bool GDScriptAnalyzer::get_function_signature(GDScriptParser::Node *p_source, bo
 			for (const GDScriptParser::DataType& param_type : p_base_type.callable_params) {
 				r_par_types.push_back(param_type);
 			}
+			r_default_arg_count = p_base_type.callable_default_count;
 			return true;
 		}
 		// Construct a base type to get methods.
