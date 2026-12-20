@@ -357,12 +357,13 @@ i invite you to read the source in modules/gdscript/gdscript_trait_analyzer for 
 Typed callables are a feature that let you assign "typedness" to your `Callable` objects. This means that once a `Callable` is typed, it is impossible to pass in the wrong number of the arguments, or the wrong type of arguments, for correctness purposes. Sadly, this was not possible in vanilla Godot, ah well, because the `Callable` signature erases arguments at its creation and call boundary.
 
 #### typed callable syntax
-`Callable` by itself is the stock 'type-erased' lambda that Godot uses.
-`Callable[] -> void` is a lambda that takes in no arguments, and returns nothing (void).
-`Callable[]` is a lambda that takes in no arguments, and returns nothing, similar to the above. It is a shorter way to write the above, simply omit the return type for void returns :)
-`Callable[int]` is a lambda that takes in exactly 1 int, and returns nothing.
-`Callable[int, int]` is a lambda that takes in exactly two ints, and returns nothing.
-`Callable[int] -> String` is a lambda that takes in 1 int, and returns a String.
+because github's markdown is ass, I'll have to use numbered lists:
+1. `Callable` by itself is the stock 'type-erased' lambda that Godot uses.
+2. `Callable[] -> void` is a lambda that takes in no arguments, and returns nothing (void).
+3. `Callable[]` is a lambda that takes in no arguments, and returns nothing, similar to the above. It is a shorter way to write the above, simply omit the return type for void returns :)
+4. `Callable[int]` is a lambda that takes in exactly 1 int, and returns nothing.
+5. `Callable[int, int]` is a lambda that takes in exactly two ints, and returns nothing.
+6. `Callable[int] -> String` is a lambda that takes in 1 int, and returns a String.
 
 use `.call()` to invoke these typed lambdas, as you would in stock Godot. `.call()` and `.callv()` are currently type checked for correctness :>
 
