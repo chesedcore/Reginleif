@@ -85,8 +85,6 @@ All the above cases become narrow-aware and thus type safe, along with full code
 
 a feature that lets you specify the type of a variable with a placeholder, usually `T`, where that `T` is usually meant to be replaced later on with a 'concrete type'. 
 
-currently, generics are TYPE-ERASED, which means they reduce to `Variant` in the actual runtime. all of the correctness heavywork is done by cranking static analysis up to the max. soon i intend to reify them, so correctness extends to runtime too.
-
 #### Class-level Generics
 
 declare a class level generic by stating it alongside the class_name identifier in your `class_name` declaration, wrapped in `[brackets]`
@@ -134,8 +132,6 @@ to check if a generic is a certain concrete type, you can perform `if x is int:`
 func balls(x: T) -> void:
 	if x is int: print(x)
 ```
-
-!!however!! because generics are type-erased as of now, `if x is Box[int]` gets erased to `if x is Box` during the runtime. Please match on the actual value like such: `if x is Box and x.val is int` for now. Yes, this is a problem, and I will address this soon.
 
 #### Function-level generics
 
