@@ -85,8 +85,6 @@ All the above cases become narrow-aware and thus type safe, along with full code
 
 a feature that lets you specify the type of a variable with a placeholder, usually `T`, where that `T` is usually meant to be replaced later on with a 'concrete type'. 
 
-currently, generics are TYPE-ERASED, which means they reduce to `Variant` in the actual runtime. all of the correctness heavywork is done by cranking static analysis up to the max. soon i intend to reify them, so correctness extends to runtime too.
-
 #### Class-level Generics
 
 declare a class level generic by stating it alongside the class_name identifier in your `class_name` declaration, wrapped in `[brackets]`
@@ -134,8 +132,6 @@ to check if a generic is a certain concrete type, you can perform `if x is int:`
 func balls(x: T) -> void:
 	if x is int: print(x)
 ```
-
-!!however!! because generics are type-erased as of now, `if x is Box[int]` gets erased to `if x is Box` during the runtime. Please match on the actual value like such: `if x is Box and x.val is int` for now. Yes, this is a problem, and I will address this soon.
 
 #### Function-level generics
 
@@ -361,12 +357,13 @@ i invite you to read the source in modules/gdscript/gdscript_trait_analyzer for 
 Typed callables are a feature that let you assign "typedness" to your `Callable` objects. This means that once a `Callable` is typed, it is impossible to pass in the wrong number of the arguments, or the wrong type of arguments, for correctness purposes. Sadly, this was not possible in vanilla Godot, ah well, because the `Callable` signature erases arguments at its creation and call boundary.
 
 #### typed callable syntax
-`Callable` by itself is the stock 'type-erased' lambda that Godot uses.
-`Callable[] -> void` is a lambda that takes in no arguments, and returns nothing (void).
-`Callable[]` is a lambda that takes in no arguments, and returns nothing, similar to the above. It is a shorter way to write the above, simply omit the return type for void returns :)
-`Callable[int]` is a lambda that takes in exactly 1 int, and returns nothing.
-`Callable[int, int]` is a lambda that takes in exactly two ints, and returns nothing.
-`Callable[int] -> String` is a lambda that takes in 1 int, and returns a String.
+because github's markdown is ass, I'll have to use numbered lists:
+1. `Callable` by itself is the stock 'type-erased' lambda that Godot uses.
+2. `Callable[] -> void` is a lambda that takes in no arguments, and returns nothing (void).
+3. `Callable[]` is a lambda that takes in no arguments, and returns nothing, similar to the above. It is a shorter way to write the above, simply omit the return type for void returns :)
+4. `Callable[int]` is a lambda that takes in exactly 1 int, and returns nothing.
+5. `Callable[int, int]` is a lambda that takes in exactly two ints, and returns nothing.
+6. `Callable[int] -> String` is a lambda that takes in 1 int, and returns a String.
 
 use `.call()` to invoke these typed lambdas, as you would in stock Godot. `.call()` and `.callv()` are currently type checked for correctness :>
 

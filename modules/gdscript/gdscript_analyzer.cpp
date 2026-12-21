@@ -6738,6 +6738,44 @@ void GDScriptAnalyzer::reduce_identifier_from_base(GDScriptParser::IdentifierNod
 							return;
 						}
 					}
+					if (base.builtin_type == Variant::SIGNAL && base.has_signal_signature && name == SNAME("emit")) {
+						GDScriptParser::DataType emit_type = make_callable_type(Variant::get_builtin_method_info(base.builtin_type, name));
+						emit_type.has_callable_signature = true;
+						emit_type.callable_default_count = 0;
+						for (const GDScriptParser::DataType& param_type : base.callable_params) {
+							GDScriptParser::DataType callable_param = param_type;
+							callable_param.is_constant = false;
+							emit_type.callable_params.push_back(callable_param);
+						}
+						GDScriptParser::DataType emit_return;
+						emit_return.type_source = GDScriptParser::DataType::ANNOTATED_EXPLICIT;
+						emit_return.kind = GDScriptParser::DataType::BUILTIN;
+						emit_return.builtin_type = Variant::NIL;
+						emit_type.callable_return.push_back(emit_return);
+						p_identifier->type_constraint = emit_type;
+						return;
+					}
+					if (base.builtin_type == Variant::CALLABLE && base.has_callable_signature && is_typed_callable_invoke_method(name)) {
+						GDScriptParser::DataType invoke_type = make_callable_type(Variant::get_builtin_method_info(base.builtin_type, name));
+						invoke_type.has_callable_signature = true;
+						invoke_type.callable_default_count = base.callable_default_count;
+						for (const GDScriptParser::DataType& param_type : base.callable_params) {
+							GDScriptParser::DataType callable_param = param_type;
+							callable_param.is_constant = false;
+							invoke_type.callable_params.push_back(callable_param);
+						}
+						GDScriptParser::DataType invoke_return;
+						if (typed_callable_invoke_returns_void(name)) {
+							invoke_return.type_source = GDScriptParser::DataType::ANNOTATED_EXPLICIT;
+							invoke_return.kind = GDScriptParser::DataType::BUILTIN;
+							invoke_return.builtin_type = Variant::NIL;
+						} else {
+							invoke_return = base.callable_return[0];
+						}
+						invoke_type.callable_return.push_back(invoke_return);
+						p_identifier->type_constraint = invoke_type;
+						return;
+					}
 					if (Variant::has_builtin_method(base.builtin_type, name)) {
 						p_identifier->type_constraint = make_callable_type_with_signature(Variant::get_builtin_method_info(base.builtin_type, name), p_identifier);
 						return;
