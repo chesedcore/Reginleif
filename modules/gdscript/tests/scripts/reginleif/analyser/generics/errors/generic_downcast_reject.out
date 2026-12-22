@@ -1,0 +1,2 @@
+GDTEST_ANALYZER_ERROR
+>> ERROR at line 12: [Reginleif] Cannot assign a value of type 'Box[int]' to '_leaf'. Note: 'Box[int]' is a base class of 'Leaf[int]', not a subtype. Did you mean to use 'Leaf.new::[int]()' instead?

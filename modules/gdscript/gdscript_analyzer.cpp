@@ -3381,7 +3381,11 @@ void GDScriptAnalyzer::resolve_assignable(GDScriptParser::AssignableNode *p_assi
 						}
 
 						if (is_strict_ancestor) {
-							push_error(vformat(R"([Reginleif] Cannot assign a value of type '%s' to '%s'. Note: '%s' is a base class of '%s', not a subtype. Did you mean to use '%s.new()' instead?)", initializer_type.to_string(), p_assignable->identifier->name, initializer_type.to_string(), specified_type.to_string(), specified_type.to_string()), p_assignable->initializer);
+							const String spec_name = specified_type.to_string();
+							const String class_part = spec_name.get_slice("[", 0);
+							const String args_part = spec_name.substr(class_part.length());
+							const String constructor_hint = class_part + ".new" + (args_part.is_empty() ? String() : "::" + args_part) + "()";
+							push_error(vformat(R"([Reginleif] Cannot assign a value of type '%s' to '%s'. Note: '%s' is a base class of '%s', not a subtype. Did you mean to use '%s' instead?)", initializer_type.to_string(), p_assignable->identifier->name, initializer_type.to_string(), spec_name, constructor_hint), p_assignable->initializer);
 						} else {
 							mark_node_unsafe(p_assignable->initializer);
 							p_assignable->use_conversion_assign = true;
