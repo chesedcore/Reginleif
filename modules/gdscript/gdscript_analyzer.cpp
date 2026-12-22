@@ -6927,10 +6927,7 @@ void GDScriptAnalyzer::reduce_identifier_from_base(GDScriptParser::IdentifierNod
 						/// [Monarch] Inject generic params with resolved concrete types, stuffed
 						/// across the full inheritance chain walked so far
 						if (!accumulated_bindings.is_empty()) {
-							p_identifier->type_constraint = resolve_generic_type(
-								p_identifier->type_constraint, 
-								accumulated_bindings
-							);
+							p_identifier->type_constraint = substitute_once(p_identifier->type_constraint, script_class, accumulated_bindings);
 						}
 
 						return;
@@ -6954,12 +6951,8 @@ void GDScriptAnalyzer::reduce_identifier_from_base(GDScriptParser::IdentifierNod
 						p_identifier->function_source = member.function;
 						p_identifier->function_source_is_static = member.function->is_static;
 
-						/// [Monarch] Inject generic params with resolved concrete types.
 						if (!accumulated_bindings.is_empty()) {
-							p_identifier->type_constraint = resolve_generic_type(
-								p_identifier->type_constraint, 
-								accumulated_bindings
-							);
+							p_identifier->type_constraint = substitute_once(p_identifier->type_constraint, script_class, accumulated_bindings);
 						}
 						
 						return;
@@ -6991,9 +6984,7 @@ void GDScriptAnalyzer::reduce_identifier_from_base(GDScriptParser::IdentifierNod
 			if (is_base && !script_class->base_type.generic_type_bindings.is_empty()) {
 				HashMap<StringName, GDScriptParser::DataType> next_level_bindings;
 				for (const KeyValue<StringName, GDScriptParser::DataType>& E : script_class->base_type.generic_type_bindings) {
-					next_level_bindings[E.key] = accumulated_bindings.is_empty() ? 
-												E.value : 
-												resolve_generic_type(E.value, accumulated_bindings);
+					next_level_bindings[E.key] = substitute_once(E.value, script_class, accumulated_bindings);
 				}
 				accumulated_bindings = next_level_bindings;
 				for (const KeyValue<StringName, GDScriptParser::DataType>& E : accumulated_bindings) {
