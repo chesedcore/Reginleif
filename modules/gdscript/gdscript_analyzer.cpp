@@ -3335,28 +3335,16 @@ void GDScriptAnalyzer::resolve_assignable(GDScriptParser::AssignableNode *p_assi
 					bool generic_mismatch = false;
 					if (specified_type.kind == GDScriptParser::DataType::CLASS && initializer_type.kind == GDScriptParser::DataType::CLASS) {
 
-						///walk up specified's chain to find the shared generic ancestor
-						const GDScriptParser::ClassNode* spec_walk = specified_type.class_type;
-						HashMap<StringName, GDScriptParser::DataType> spec_bindings(specified_type.generic_type_bindings);
-
-						while (spec_walk != nullptr) {
-							if (spec_walk == initializer_type.class_type) {
-
-								///found shared ancestor!! now compare bindings
-								if (!initializer_type.generic_type_bindings.is_empty() && !spec_bindings.is_empty()) {
-									for (const KeyValue<StringName, GDScriptParser::DataType>& E : initializer_type.generic_type_bindings) {
-										const GDScriptParser::DataType* spec_bound = spec_bindings.getptr(E.key);
-										if (spec_bound != nullptr && !spec_bound->is_variant() &&
-											!check_type_compatibility(*spec_bound, E.value, false, p_assignable->initializer, parser->current_class, parser->current_function)) {
-											generic_mismatch = true;
-											break;
-										}
-									}
+						HashMap<StringName, GDScriptParser::DataType> spec_bindings;
+						if (view_as_ancestor(specified_type, initializer_type.class_type, spec_bindings)) {
+							for (const KeyValue<StringName, GDScriptParser::DataType>& E : initializer_type.generic_type_bindings) {
+								const GDScriptParser::DataType* spec_bound = spec_bindings.getptr(E.key);
+								if (spec_bound != nullptr && !spec_bound->is_variant() &&
+										!check_type_compatibility(*spec_bound, E.value, false, p_assignable->initializer, parser->current_class, parser->current_function)) {
+									generic_mismatch = true;
+									break;
 								}
-								break;
 							}
-							spec_bindings = spec_walk->base_type.generic_type_bindings;
-							spec_walk = spec_walk->base_type.class_type;
 						}
 					}
 
