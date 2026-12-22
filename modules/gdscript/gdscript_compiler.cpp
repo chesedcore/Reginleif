@@ -3716,7 +3716,12 @@ Error GDScriptCompiler::_prepare_compilation(GDScript *p_script, const GDScriptP
 				}
 
 				const GDScriptParser::DataType variable_type = variable->type_constraint;
+				const GDScriptParser::ClassNode* previous_class = reified_generic_class;
+				if (!variable->is_static && p_class->generic_parameters.size() > 0) {
+					reified_generic_class = p_class;
+				}
 				minfo.data_type = _gdtype_from_datatype(variable_type, p_script);
+				reified_generic_class = previous_class;
 
 				PropertyInfo prop_info = variable_type.to_property_info(name);
 				PropertyInfo export_info = variable->export_info;

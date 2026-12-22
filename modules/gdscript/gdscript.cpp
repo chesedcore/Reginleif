@@ -1647,6 +1647,23 @@ bool GDScriptInstance::set(const StringName &p_name, const Variant &p_value) {
 				}
 				value = &tmp;
 			}
+
+			if (member->data_type.kind == GDScriptDataType::GDSCRIPT) {
+				const ContainerTypeValidate declared = member->data_type.make_element_validator();
+				if (declared.has_param) {
+					const GDScript* declaring = script.ptr();
+					while (declaring->base.ptr() && declaring->base->member_indices.has(p_name)) {
+						declaring = declaring->base.ptr();
+					}
+					Vector<ContainerTypeValidate> args;
+					///what the fuck are these ifs man
+					if (!GDScriptFunction::resolve_instance_type_args(this, declaring, args) ||
+							!GDScriptFunction::generic_instance_matches(value->get_validated_object(), declared.resolved(args.ptr(), args.size()))) {
+						return false;
+					}
+				}
+			}
+
 			if (likely(script->valid) && member->setter) {
 				const Variant *args = value;
 				Callable::CallError err;

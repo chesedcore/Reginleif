@@ -1,0 +1,2 @@
+GDTEST_ANALYZER_ERROR
+>> ERROR at line 14: Cannot assign a value of type int to variable "_s" with specified type String.
