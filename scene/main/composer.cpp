@@ -38,11 +38,13 @@
 #include "core/debugger/engine_debugger.h"
 #include "core/error/error_macros.h"
 #include "core/templates/hash_set.h"
+#include "core/templates/local_vector.h"
 #include "core/object/class_db.h"
 #include "core/object/generic_method.h"
 #include "core/object/callable_mp.h"
 #include "core/object/script_language.h"
 #include "scene/main/component.h"
+#include "scene/scene_string_names.h"
 
 Composer::TraitCheckFn Composer::trait_check = nullptr;
 Composer::DebugBreakFn Composer::debug_break_hook = nullptr;
@@ -206,15 +208,15 @@ void Composer::_compact() {
 void Composer::_refresh_processing() {
 	bool phys = false, proc = false;
 	for (const Entry& e : entries) {
-		phys = phys || (e.valid && e.has_physics);
-		proc = proc || (e.valid && e.has_process);
+		phys = phys || (e.started && e.has_physics);
+		proc = proc || (e.started && e.has_process);
 	}
 
 	set_physics_process_internal(attached && phys);
 	set_process_internal(attached && proc);
 }
 
-void Composer::_attach_entry(Entry& r_entry, Component* p_component) {
+void Composer::_validate_entry(Entry& r_entry, Component* p_component) {
 	String err;
 	r_entry.valid = _validate(p_component, err);
 
@@ -225,7 +227,122 @@ void Composer::_attach_entry(Entry& r_entry, Component* p_component) {
 
 	r_entry.has_physics = p_component->has_physics_tick();
 	r_entry.has_process = p_component->has_tick();
-	p_component->_call_on_attach();
+}
+
+///manipulate the attach order so that, dependencies come before their dependents
+Vector<ObjectID> Composer::_attach_order() const {
+	LocalVector<Component*> comps;
+	for (int i = 0; i < get_child_count(false); i++) {
+		Component* c = Object::cast_to<Component>(get_child(i, false));
+		if (c != nullptr) {
+			comps.push_back(c);
+		}
+	}
+	const int n = comps.size();
+
+	LocalVector<bool> direct;
+	direct.resize(n * n);
+	for (int i = 0; i < n * n; i++) {
+		direct[i] = false;
+	}
+	for (int i = 0; i < n; i++) {
+		Vector<Component::SiblingDep> deps;
+		comps[i]->get_sibling_deps(deps);
+		for (const Component::SiblingDep& d : deps) {
+			Node* first = nullptr;
+			if (_find_siblings(d.type, comps[i], nullptr, first) != 1) {
+				continue;
+			}
+			for (int j = 0; j < n; j++) {
+				if (comps[j] == first) {
+					direct[i * n + j] = true;
+				}
+			}
+		}
+	}
+
+	LocalVector<bool> reach(direct);
+	for (int k = 0; k < n; k++) {
+		for (int i = 0; i < n; i++) {
+			for (int j = 0; j < n; j++) {
+				if (reach[i * n + k] && reach[k * n + j]) {
+					reach[i * n + j] = true;
+				}
+			}
+		}
+	}
+
+	LocalVector<bool> placed;
+	placed.resize(n);
+	for (int i = 0; i < n; i++) {
+		placed[i] = false;
+	}
+
+	Vector<ObjectID> order;
+	while (order.size() < n) {
+		for (int i = 0; i < n; i++) {
+			if (placed[i]) {
+				continue;
+			}
+			bool ready = true;
+			for (int j = 0; j < n; j++) {
+				///unplaced dependencies only block if not in a cycle atm
+				if (direct[i * n + j] && !placed[j] && !reach[j * n + i]) {
+					ready = false;
+				}
+			}
+			if (ready) {
+				placed[i] = true;
+				order.push_back(comps[i]->get_instance_id());
+				break;
+			}
+		}
+	}
+	return order;
+}
+
+void Composer::_start(ObjectID p_id) {
+	const int idx = _find_entry(p_id);
+	Component* c = Object::cast_to<Component>(ObjectDB::get_instance(p_id));
+	if (!live || idx < 0 || c == nullptr || !entries[idx].valid || entries[idx].started) {
+		return;
+	}
+	entries.write[idx].started = true;
+	c->_call_on_attach();
+	_refresh_processing();
+}
+
+void Composer::_start_all() {
+	for (const ObjectID& id : _attach_order()) {
+		_start(id);
+	}
+}
+
+void Composer::_stop(ObjectID p_id) {
+	const int idx = _find_entry(p_id);
+	Component* c = Object::cast_to<Component>(ObjectDB::get_instance(p_id));
+	if (idx < 0 || c == nullptr || !entries[idx].started) {
+		return;
+	}
+	entries.write[idx].started = false;
+	c->_call_on_detach();
+}
+
+void Composer::_on_component_ready(ObjectID p_id) {
+	const Component* c = Object::cast_to<Component>(ObjectDB::get_instance(p_id));
+	if (c != nullptr && c->get_parent() == this) {
+		_start(p_id);
+	}
+}
+
+///runs while every component is still in the tree, so we can manipulate detach order
+void Composer::_exit_tree_begin() {
+	live = false;
+	const Vector<ObjectID> order = _attach_order();
+	for (int i = order.size() - 1; i >= 0; i--) {
+		_stop(order[i]);
+	}
+	_refresh_processing();
 }
 
 void Composer::_on_child_entered(Node* p_child) {
@@ -240,11 +357,20 @@ void Composer::_on_child_entered(Node* p_child) {
 	e.id = c->get_instance_id();
 
 	if (attached) {
-		_attach_entry(e, c);
+		_validate_entry(e, c);
 	}
 
 	entries.push_back(e);
 	entries_dirty = true;
+
+	///before we fire off, POST_ENTER_TREE starts everything everywhere all at once go go go
+	if (live) {
+		if (c->is_ready()) {
+			_start(e.id);
+		} else if (!c->is_connected(SceneStringName(ready), callable_mp(this, &Composer::_on_component_ready))) {
+			c->connect(SceneStringName(ready), callable_mp(this, &Composer::_on_component_ready).bind(e.id), CONNECT_ONE_SHOT);
+		}
+	}
 	_refresh_processing();
 	update_configuration_warnings();
 	if (is_ready()) {
@@ -261,13 +387,15 @@ void Composer::_on_child_exiting(Node* p_child) {
 	const int idx = _find_entry(c->get_instance_id());
 
 	if (idx >= 0) {
-		if (attached && entries[idx].valid) {
-			c->_call_on_detach();
-		}
-		if (ticking) {
-			entries.write[idx].valid = false;
-		} else {
-			entries.remove_at(idx);
+		_stop(c->get_instance_id());
+		const int now = _find_entry(c->get_instance_id());
+		if (now >= 0) {
+			if (ticking) {
+				entries.write[now].valid = false;
+				entries.write[now].started = false;
+			} else {
+				entries.remove_at(now);
+			}
 		}
 	}
 
@@ -319,12 +447,18 @@ void Composer::_notification(int p_what) {
 			}
 		} break;
 
+		case NOTIFICATION_POST_ENTER_TREE: {
+			live = true;
+			_start_all();
+		} break;
+
 		case NOTIFICATION_READY: {
 			_check_dependencies();
 		} break;
 
 		case NOTIFICATION_EXIT_TREE: {
 			attached = false;
+			live = false;
 			_refresh_processing();
 		} break;
 
@@ -340,7 +474,7 @@ void Composer::_notification(int p_what) {
 			const int n = entries.size();
 			for (int i = 0; i < n; i++) {
 				const Entry& e = entries[i];
-				if (!e.valid || !e.has_physics) {
+				if (!e.started || !e.has_physics) {
 					continue;
 				}
 				Component* c = Object::cast_to<Component>(ObjectDB::get_instance(e.id));
@@ -364,7 +498,7 @@ void Composer::_notification(int p_what) {
 			const int n = entries.size();
 			for (int i = 0; i < n; i++) {
 				const Entry& e = entries[i];
-				if (!e.valid || !e.has_process) {
+				if (!e.started || !e.has_process) {
 					continue;
 				}
 				Component* c = Object::cast_to<Component>(ObjectDB::get_instance(e.id));
@@ -578,25 +712,24 @@ void Composer::_queue_dependency_check() {
 
 void Composer::_revalidate() {
 	for (int i = 0; i < entries.size(); i++) {
-		Entry& e = entries.write[i];
-		Component* comp = Object::cast_to<Component>(ObjectDB::get_instance(e.id));
+		const ObjectID id = entries[i].id;
+		Component* comp = Object::cast_to<Component>(ObjectDB::get_instance(id));
 		if (comp == nullptr) {
 			continue;
 		}
 
 		String err;
 		const bool ok = _validate(comp, err);
-		if (e.valid && !ok) {
-			if (attached) {
-				comp->_call_on_detach();
-			}
-			e.valid = false;
+		if (entries[i].valid && !ok) {
+			_stop(id);
+			entries.write[i].valid = false;
 			fail_contract(err);
-		} else if (!e.valid && ok && attached) {
-			_attach_entry(e, comp);
+		} else if (!entries[i].valid && ok && attached) {
+			_validate_entry(entries.write[i], comp);
 		}
 	}
 	_resolve_siblings();
+	_start_all();
 	_check_dependencies();
 	_refresh_processing();
 	update_configuration_warnings(); ///the editor refreshes its dock off this

@@ -419,6 +419,8 @@ void Node::_propagate_after_exit_tree() {
 }
 
 void Node::_propagate_exit_tree() {
+	_exit_tree_begin();
+
 	//block while removing children
 
 #ifdef DEBUG_ENABLED
