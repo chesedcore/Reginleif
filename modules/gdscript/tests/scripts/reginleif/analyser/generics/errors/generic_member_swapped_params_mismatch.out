@@ -1,0 +1,2 @@
+GDTEST_ANALYZER_ERROR
+>> ERROR at line 5: Cannot assign a value of type U to variable "_wrong" with specified type T.

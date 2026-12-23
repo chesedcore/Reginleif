@@ -1,0 +1,2 @@
+GDTEST_ANALYZER_ERROR
+>> ERROR at line 12: Cannot assign a value of type Box[String] to variable "_leaf" with specified type Leaf[int].
