@@ -12,6 +12,55 @@
 		<link title="GDScript documentation index">$DOCS_URL/tutorials/scripting/gdscript/index.html</link>
 	</tutorials>
 	<methods>
+		<method name="extract_function" qualifiers="static">
+			<return type="Dictionary" />
+			<param index="0" name="source" type="String" />
+			<param index="1" name="path" type="String" />
+			<param index="2" name="first_line" type="int" />
+			<param index="3" name="last_line" type="int" />
+			<param index="4" name="name" type="String" />
+			<description>
+				Used within the editor. Exposed because I felt like it. Computes the edits needed to move the statements between [param first_line] and [param last_line] of [param source] into a new function called [param name]. Lines are counted from [code]0[/code], and both ends are included. [param path] is the path of the script which [param source] belongs to.
+				This does not actually modify anything by itself, meaning, you have to apply the edits yourself. The returned [Dictionary] contains...
+				- [code]ok[/code]: [code]true[/code] if the extraction is possible.
+				- [code]error[/code]: the reason(s) for failure, if any.
+				- [code]signature[/code]: the header of the new function, for previewing.
+				- [code]function_line[/code]: the line of the new function after the edits, or [code]-1[/code] on failure.
+				- [code]edits[/code]: an [Array] of dictionaries with the keys [code]start_line[/code], [code]start_column[/code], [code]end_line[/code], [code]end_column[/code] and [code]text[/code]. Please apply them in the given order.
+				[b]Note:[/b] The selection must cover whole statements inside a single block. Trait scripts and functions with generic parameters are not supported yet.
+				[b]Note 2:[/b] This method is only available in editor builds.
+			</description>
+		</method>
+		<method name="get_disassembly" qualifiers="const">
+			<return type="String" />
+			<description>
+				Used within the editor. Once again, exposed because I felt like it. Returns a human-readable disassembly of the bytecode of this script, including its initialisers, functions and inner classes.
+				[b]Note:[/b] This method is only available in debug builds.
+			</description>
+		</method>
+		<method name="get_function_disassembly" qualifiers="const">
+			<return type="String" />
+			<param index="0" name="function" type="StringName" />
+			<description>
+				Used within the editor. Returns a human-readable disassembly of the bytecode of [param function]. Returns an empty [String] if this script has no such function. Inherited functions and functions of inner classes are not searched.
+				[b]Note:[/b] This method is only available in debug builds.
+			</description>
+		</method>
+		<method name="get_generic_chain_info" qualifiers="const">
+			<return type="Dictionary" />
+			<description>
+				Used within the editor. Returns information about the generic parameters of this script. The returned [Dictionary] contains...
+				- [code]params[/code]: a [PackedStringArray] of the generic parameters declared by this script.
+				- [code]base_args[/code]: a [Dictionary] which maps the generic parameters of the base class to the types given to them by this script.
+				[b]Note:[/b] This method is only available in editor builds.
+			</description>
+		</method>
+		<method name="get_generic_type_args" qualifiers="const">
+			<return type="String" />
+			<description>
+				Used within the editor. Returns the generic type arguments set with [method set_generic_type_args], or an empty [String] if none were set.
+			</description>
+		</method>
 		<method name="new" qualifiers="vararg">
 			<return type="Variant" />
 			<description>
@@ -21,6 +70,14 @@
 				var instance = MyClass.new()
 				print(instance.get_script() == MyClass) # Prints true
 				[/codeblock]
+			</description>
+		</method>
+		<method name="set_generic_type_args">
+			<return type="void" />
+			<param index="0" name="args" type="String" />
+			<description>
+				Stores [param args], a comma-separated list of type names, as the generic type arguments of this script. The Inspector reads this when picking an editor for generic properties.
+				[b]Note:[/b] This does not recompile or type check the script.
 			</description>
 		</method>
 	</methods>

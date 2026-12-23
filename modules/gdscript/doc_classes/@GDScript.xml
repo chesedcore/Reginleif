@@ -317,6 +317,26 @@
 				[/codeblock]
 			</description>
 		</annotation>
+		<annotation name="@attach_to" qualifiers="vararg">
+			<return type="void" />
+			<description>
+				Restricts which parent a script can be attached under, meaning, the parent must be of the given class and/or satisfy the given [code]impl Trait[/code] bounds. In return, static analysis types [method Node.get_parent] accordingly.
+				[codeblock]
+				@attach_to(Control)
+				class_name HealthBar extends Node
+				[/codeblock]
+				On a [Component], the restriction applies to the host of its [Composer] instead, and types [member Component.host].
+				[codeblock]
+				@attach_to(Node2D)
+				class_name Rotato extends Component
+
+				func _tick(delta: float) -&gt; void:
+					host.rotation += 2.0 * delta
+				[/codeblock]
+				If multiple classes are given, they must be related to each other, and the most derived one applies. Restrictions are also inherited from parent classes.
+				[b]Note:[/b] This annotation can only be used once per class.
+			</description>
+		</annotation>
 		<annotation name="@export">
 			<return type="void" />
 			<description>
@@ -775,6 +795,19 @@
 				[b]Note:[/b] Unlike most other annotations, the argument of the [annotation @icon] annotation must be a string literal (constant expressions are not supported).
 			</description>
 		</annotation>
+		<annotation name="@if_present">
+			<return type="void" />
+			<description>
+				Marks a member variable of a [Component] as an optional dependency on a sibling component. The [Composer] assigns it automatically, and it is [code]null[/code] if there is no such sibling, so please check it before use.
+				[codeblock]
+				class_name Missile extends Component
+
+				@if_present var modifier: Modifier
+				[/codeblock]
+				The type must be a specific class which extends [Component] and has a [code]class_name[/code]. There must be at most one matching sibling. A sibling which is present attaches before the component which depends on it, except where they depend on each other in a cycle.
+				[b]Note:[/b] This cannot be combined with [annotation @requires], [annotation @export] or [annotation @onready], nor applied to static variables.
+			</description>
+		</annotation>
 		<annotation name="@onready">
 			<return type="void" />
 			<description>
@@ -782,6 +815,19 @@
 				[codeblock]
 				@onready var character_name = $Label
 				[/codeblock]
+			</description>
+		</annotation>
+		<annotation name="@requires">
+			<return type="void" />
+			<description>
+				Marks a member variable of a [Component] as a required dependency on a sibling component. The [Composer] assigns it automatically, and reports an error if there is no such sibling.
+				[codeblock]
+				class_name Book extends Component
+
+				@requires var pen: Pen
+				[/codeblock]
+				The type must be a specific class which extends [Component] and has a [code]class_name[/code]. There must be exactly one matching sibling. That sibling attaches before the component which depends on it, except where they depend on each other in a cycle.
+				[b]Note:[/b] This cannot be combined with [annotation @if_present], [annotation @export] or [annotation @onready], nor applied to static variables.
 			</description>
 		</annotation>
 		<annotation name="@rpc">

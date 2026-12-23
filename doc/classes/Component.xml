@@ -1,0 +1,77 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="Component" inherits="Node" api_type="core" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../class.xsd">
+	<brief_description>
+		A unit of scriptable behaviour that acts on a host node through a [Composer].
+	</brief_description>
+	<description>
+		A [Component] adds behaviour to another node without extending that node's script. It must be a direct child of a [Composer], and the Composer's parent becomes the component's [member host]:
+		[codeblock lang=text]
+		Node2D (host)
+			-- Composer
+				-- Component
+		[/codeblock]
+		You can override [method _on_attach], [method _on_detach], [method _tick] and [method _physics_tick] to define the behaviour. The Composer calls [method _tick] and [method _physics_tick] for all of its components, in child order. This avoids a separate processing callback on every component. Because the Composer makes these calls, its [member Node.process_mode] decides when they run (and not the component's).
+		[code]@attach_to[/code] on a component restricts which hosts are accepted, and types [member host] accordingly. It takes a class and/or an [code]impl Trait[/code] bound.
+		
+		[codeblock]
+		@attach_to(Node2D)
+		class_name Rotato extends Component
+
+		func _tick(delta: float) -> void:
+			host.rotation += 2.0 * delta
+		[/codeblock]
+
+		A component can also declare dependencies on sibling components, which the Composer assigns automatically. [code]@requires[/code] marks a dependency on a sibling that must be present, in contrast to [code]@if_present[/code], which marks an optional dependency (the depended variable is [code]null[/code] if there is no such sibling, instead of an error)
+		A component attaches after the siblings it depends on in this way. Components which depend on each other in a cycle attach in child order.
+
+		[codeblock]
+		class_name Book extends Component
+
+		@requires var pen: Pen
+		@if_present var bookmark: Bookmark
+		[/codeblock]
+
+		You can use [method Composer.get_component] to look up a component from its Composer.
+	</description>
+	<tutorials>
+		<link title="Reginleif readme: Composers and Components">https://github.com/chesedcore/Reginleif#dedicated-non-hacky-node-based-component-system</link>
+	</tutorials>
+	<methods>
+		<method name="_on_attach" qualifiers="virtual">
+			<return type="void" />
+			<description>
+				Called once the component is ready and inside the scene tree under a [Composer], and its host contract is satisfied. When a scene is instantiated, this waits for every component on the Composer to be ready, and runs dependencies before their dependents. [member host] is already set. Use it for setup, in place of [method Node._ready].
+				In contrast to [method Node._ready], this callback's context always guarantees that the host is necessarily valid, so it is advantageous for obtaining backreferences.
+				[b]Note:[/b] [member host] is assigned at this point, but when a scene is first instantiated, the host's [method Node._ready] has not run yet, so its [code]@onready[/code] variables are not set. The component's own [code]@onready[/code] variables are set, as are those of its siblings. In effect, please do not depend on [code]@onready[/code] variables on the host in this context.
+			</description>
+		</method>
+		<method name="_on_detach" qualifiers="virtual">
+			<return type="void" />
+			<description>
+				Called when an attached component leaves its [Composer] or exits the scene tree. [member host] is still set. Use it for cleanup, in place of [method Node._exit_tree]. When the whole Composer leaves the scene tree, dependents detach before their dependencies.
+				It is not called for a component that was never attached because its host contract failed.
+			</description>
+		</method>
+		<method name="_physics_tick" qualifiers="virtual">
+			<return type="void" />
+			<param index="0" name="delta" type="float" />
+			<description>
+				Called by the [Composer] on every physics frame while the component is attached. Use it in place of [method Node._physics_process]. [param delta] is the time elapsed since the previous physics frame, in seconds.
+			</description>
+		</method>
+		<method name="_tick" qualifiers="virtual">
+			<return type="void" />
+			<param index="0" name="delta" type="float" />
+			<description>
+				Called by the [Composer] on every process frame while the component is attached. Use it in place of [method Node._process]. [param delta] is the time elapsed since the previous frame, in seconds.
+			</description>
+		</method>
+	</methods>
+	<members>
+		<member name="host" type="Node" setter="" getter="get_host">
+			The node this component acts on and confers behaviour to, which is the parent of its [Composer]. It is [code]null[/code] if the component is not in a Composer or the Composer has no parent.
+			[b]Note:[/b] Without [code]@attach_to[/code], it is typed only as [Node].
+			[b]Note 2:[/b] This binding is read-only, meaning, you can modify the node it refers to, but you cannot assign another node to this binding ([code]host = some_node[/code] will fail!) for safety reasons.
+		</member>
+	</members>
+</class>

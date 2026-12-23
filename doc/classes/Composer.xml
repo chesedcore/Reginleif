@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="Composer" inherits="Node" api_type="core" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../class.xsd">
+	<brief_description>
+		A node that runs [Component]s on behalf of its parent, the host node.
+	</brief_description>
+	<description>
+		A [Composer] confers the behaviour of its child [Component]s onto its parent, which becomes its [member host]. It hands that host to every component, so that they never need to call [method Node.get_parent] themselves:
+		[codeblock lang=text]
+		Node2D (host)
+			-- Composer
+				-- Component
+		[/codeblock]
+		The Composer drives the callbacks of its components, such as [method Component._tick] and [method Component._physics_tick], in child order. It also assigns the sibling dependencies declared with [code]@requires[/code] and [code]@if_present[/code], and attaches those dependencies before the components which depend on them. Children which are not components are ignored.
+		If you add a [Component] to a plain node in the editor, a Composer is automatically created for it as its parent.
+
+		You can obtain a component of the type `Rotato` on a Composer (if it exists) as such:
+		[codeblock]
+		class_name Example extends Composer
+
+		func _ready() -> void:
+			var rotato := get_component::[Rotato]()
+			print(rotato)
+		[/codeblock]
+		This will print `null` if it was not found.
+
+		Oi. Shh. You. Yes, you. Remember to drink water and have fun.
+	</description>
+	<tutorials>
+		<link title="Reginleif readme: Composers and Components">https://github.com/chesedcore/Reginleif#dedicated-non-hacky-node-based-component-system</link>
+	</tutorials>
+	<methods>
+		<method name="get_component" qualifiers="const">
+			<generic name="T" bound="Component" />
+			<return type="T" />
+			<description>
+				Returns a component of type [code]T[/code] on this Composer, including any type which extends [code]T[/code]. Returns [code]null[/code] if there was no such component.
+				[b]Note:[/b] Only attached components are returned, meaning, those which are inside the scene tree and whose host contract is satisfied. A returned component may not have run [method Component._on_attach] yet. If you need it to have done so from your own [method Component._on_attach], please declare it with [code]@requires[/code] or [code]@if_present[/code] instead.
+			</description>
+		</method>
+	</methods>
+	<members>
+		<member name="extra_base" type="StringName" setter="set_extra_base" getter="get_extra_base" default="&amp;&quot;&quot;">
+			An additional class that the [member host] is required to be, on top of the requirements of the components. If empty, no additional requirement is applied.
+			[b]Note:[/b] At runtime, a host which does not satisfy this reports an error, but does not by itself stop components from attaching.
+		</member>
+		<member name="host" type="Node" setter="" getter="get_host">
+			The parent of this Composer, which its components act on and confer behaviour to. It is [code]null[/code] if the Composer has no parent.
+			[b]Note:[/b] This binding is read-only, meaning, you can modify the node it refers to, but you cannot assign another node to this binding ([code]host = some_node[/code] will fail!) for safety reasons.
+		</member>
+	</members>
+</class>

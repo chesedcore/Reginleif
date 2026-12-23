@@ -54,6 +54,7 @@ private:
 	struct Entry {
 		ObjectID id;
 		bool valid = false;
+		bool started = false;
 		bool has_physics = false;
 		bool has_process = false;
 	};
@@ -63,6 +64,7 @@ private:
 	bool entries_dirty = false;
 	bool ticking = false;
 	bool attached = false;
+	bool live = false;
 	bool deps_check_queued = false;
 
 	int _find_entry(ObjectID p_id) const;
@@ -78,13 +80,19 @@ private:
 	void _resolve_siblings(const Node* p_exclude = nullptr);
 	void _check_dependencies();
 	void _queue_dependency_check();
-	void _attach_entry(Entry& r_entry, Component* p_component);
+	void _validate_entry(Entry& r_entry, Component* p_component);
+	Vector<ObjectID> _attach_order() const;
+	void _start(ObjectID p_id);
+	void _start_all();
+	void _stop(ObjectID p_id);
+	void _on_component_ready(ObjectID p_id);
 	void _on_child_entered(Node* p_child);
 	void _on_child_exiting(Node* p_child);
 
 protected:
 	static void _bind_methods();
 	void _notification(int p_what);
+	virtual void _exit_tree_begin() override;
 
 public:
 	Node* get_host() const { return host; }
