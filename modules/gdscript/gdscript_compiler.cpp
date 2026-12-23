@@ -2846,6 +2846,10 @@ Error GDScriptCompiler::_parse_block(CodeGen &codegen, const GDScriptParser::Sui
 				const GDScriptParser::ReturnNode *return_n = static_cast<const GDScriptParser::ReturnNode *>(s);
 
 				GDScriptCodeGenerator::Address return_value;
+				bool wrote_into_target = false;
+				///all chill when inlined (don't jump)
+				const bool is_tail = codegen.function_node != nullptr && p_block == codegen.function_node->body &&
+						s == p_block->statements[p_block->statements.size() - 1];
 
 				if (return_n->return_value != nullptr) {
 					bool is_void_function = false;
@@ -2856,9 +2860,39 @@ Error GDScriptCompiler::_parse_block(CodeGen &codegen, const GDScriptParser::Sui
 					bool is_call = return_n->return_value->type == GDScriptParser::Node::CALL;
 					bool return_as_root = is_void_function && is_call;
 
-					return_value = _parse_expression(codegen, err, return_n->return_value, return_as_root);
-					if (err) {
-						return err;
+					if (codegen.inline_call_depth > 0 && !return_n->void_return && !return_n->return_value->is_constant &&
+							return_n->return_value->type == GDScriptParser::Node::BINARY_OPERATOR) {
+						const GDScriptParser::BinaryOpNode* binary = static_cast<const GDScriptParser::BinaryOpNode*>(return_n->return_value);
+						const GDScriptCodeGenerator::Address target = gen->get_inline_return_target();
+						const GDScriptDataType type = _gdtype_from_datatype(binary->type_constraint, codegen.script);
+						if (binary->operation != GDScriptParser::BinaryOpNode::OP_LOGIC_AND && binary->operation != GDScriptParser::BinaryOpNode::OP_LOGIC_OR &&
+								target.mode == GDScriptCodeGenerator::Address::TEMPORARY &&
+								type.kind == GDScriptDataType::BUILTIN && target.type.kind == GDScriptDataType::BUILTIN && type.builtin_type == target.type.builtin_type) {
+							GDScriptCodeGenerator::Address left = _parse_expression(codegen, err, binary->left_operand);
+							if (err) {
+								return err;
+							}
+							GDScriptCodeGenerator::Address right = _parse_expression(codegen, err, binary->right_operand);
+							if (err) {
+								return err;
+							}
+							gen->write_binary_operator(target, binary->variant_op, left, right);
+							if (right.mode == GDScriptCodeGenerator::Address::TEMPORARY) {
+								gen->pop_temporary();
+							}
+							if (left.mode == GDScriptCodeGenerator::Address::TEMPORARY) {
+								gen->pop_temporary();
+							}
+							return_value = target;
+							wrote_into_target = true;
+						}
+					}
+
+					if (!wrote_into_target) {
+						return_value = _parse_expression(codegen, err, return_n->return_value, return_as_root);
+						if (err) {
+							return err;
+						}
 					}
 				}
 
@@ -2866,7 +2900,7 @@ Error GDScriptCompiler::_parse_block(CodeGen &codegen, const GDScriptParser::Sui
 
 				if (return_n->void_return) {
 					if (is_inline_return) {
-						gen->write_inline_return(codegen.add_constant(Variant()), false);
+						gen->write_inline_return(codegen.add_constant(Variant()), false, is_tail);
 					} else {
 						gen->write_return(codegen.add_constant(Variant()), false);
 					}
@@ -2883,13 +2917,13 @@ Error GDScriptCompiler::_parse_block(CodeGen &codegen, const GDScriptParser::Sui
 						}
 					}
 					if (is_inline_return) {
-						gen->write_inline_return(return_value, use_conversion);
+						gen->write_inline_return(return_value, use_conversion, is_tail);
 					} else {
 						gen->write_return(return_value, use_conversion);
 					}
 				}
 
-				if (return_value.mode == GDScriptCodeGenerator::Address::TEMPORARY) {
+				if (!wrote_into_target && return_value.mode == GDScriptCodeGenerator::Address::TEMPORARY) {
 					codegen.generator->pop_temporary();
 				}
 			} break;

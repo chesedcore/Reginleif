@@ -2081,13 +2081,23 @@ void GDScriptByteCodeGenerator::start_inline_call(const Address& p_result_target
 	current_inline_returns_to_patch.push_back(frame);
 }
 
-void GDScriptByteCodeGenerator::write_inline_return(const Address& p_return_value, bool p_use_conversion) {
-	if (current_inline_returns_to_patch.back()->get().target.mode != Address::NIL) {
+GDScriptCodeGenerator::Address GDScriptByteCodeGenerator::get_inline_return_target() const {
+	return current_inline_returns_to_patch.back()->get().target;
+}
+
+void GDScriptByteCodeGenerator::write_inline_return(const Address& p_return_value, bool p_use_conversion, bool p_is_tail) {
+	const Address target = current_inline_returns_to_patch.back()->get().target;
+	const bool already_there = p_return_value.mode == target.mode && p_return_value.address == target.address;
+	if (target.mode != Address::NIL && !already_there) {
 		if (p_use_conversion) {
 			write_assign_with_conversion(current_inline_returns_to_patch.back()->get().target, p_return_value);
 		} else {
 			write_assign(current_inline_returns_to_patch.back()->get().target, p_return_value);
 		}
+	}
+
+	if (p_is_tail) {
+		return;
 	}
 
 	append_opcode(GDScriptFunction::OPCODE_JUMP);

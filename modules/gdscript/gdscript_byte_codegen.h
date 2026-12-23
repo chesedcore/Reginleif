@@ -612,7 +612,8 @@ public:
 	virtual void write_return(const Address &p_return_value, bool p_use_conversion) override;
 
 	virtual void start_inline_call(const Address& p_result_target) override;
-	virtual void write_inline_return(const Address& p_return_value, bool p_use_conversion) override;
+	virtual void write_inline_return(const Address& p_return_value, bool p_use_conversion, bool p_is_tail) override;
+	virtual Address get_inline_return_target() const override;
 	virtual void end_inline_call() override;
 
 #ifdef DEBUG_ENABLED
