@@ -1,0 +1,35 @@
+GDTEST_OK
+builtin
+true
+false
+false
+class
+true
+true
+false
+true
+false
+generic class
+true
+false
+class parameter
+true
+false
+constant operand
+true
+false
+one trait
+true
+true
+true
+true
+false
+false
+two traits
+true
+false
+typed containers
+3
+true
+false
+false

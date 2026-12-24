@@ -1,0 +1,2 @@
+GDTEST_RUNTIME_ERROR
+>> SCRIPT ERROR at runtime/errors/trait_slot_return.gd:2 on wrap(): [Reginleif] A value of type "String" does not implement the required trait(s).
