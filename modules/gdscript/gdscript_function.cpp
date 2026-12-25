@@ -46,8 +46,12 @@ ContainerTypeValidate GDScriptDataType::make_element_validator() const {
 
 	validator.variant_type = builtin_type;
 	validator.class_name = native_type;
+	validator.trait_names = trait_names;
 	if (enum_native_type != StringName()) {
 		validator.enum_id = (int16_t)GDScriptLanguage::get_singleton()->get_or_add_enum_id(enum_native_type);
+		if (!enum_values.is_empty()) {
+			GDScriptLanguage::get_singleton()->set_enum_values(validator.enum_id, enum_values);
+		}
 	}
 
 	if (script_type != nullptr) {
@@ -279,6 +283,14 @@ static bool _datatype_matches_validator(const GDScriptDataType& p_type, const Co
 	if (p_validator.variant_type != p_type.builtin_type || p_validator.class_name != p_type.native_type) {
 		return false;
 	}
+	if (p_validator.trait_names.size() != p_type.trait_names.size()) {
+		return false;
+	}
+	for (const StringName& trait_name : p_type.trait_names) {
+		if (!p_validator.trait_names.has(trait_name)) {
+			return false;
+		}
+	}
 	const Script* expected_script = p_type.script_type;
 	if (p_validator.script.ptr() != expected_script) {
 		return false;
@@ -306,6 +318,9 @@ static bool _datatype_matches_validator(const GDScriptDataType& p_type, const Co
 }
 
 bool GDScriptDataType::is_type(const Variant &p_variant, bool p_allow_implicit_conversion) const {
+	if (!trait_names.is_empty() && !make_element_validator().satisfies_traits(p_variant)) {
+		return false;
+	}
 	switch (kind) {
 		case VARIANT: {
 			return true;

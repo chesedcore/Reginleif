@@ -1556,13 +1556,15 @@ GDScriptParser::DataType GDScriptAnalyzer::resolve_datatype(GDScriptParser::Type
 	/// fully registers itself as being "a proper Generic"
 	
 	///HACK: could remove some of the code duplication here.
-	if (parser->current_function && parser->current_function->is_generic_parameter(first_id)) {
-		result.kind = GDScriptParser::DataType::GENERIC_TYPE;
-		result.generic_param = first;
-		result.generic_owner_function = parser->current_function;
-		result.type_source = GDScriptParser::DataType::ANNOTATED_EXPLICIT;
-		p_type->resolved_type = result;
-		return result;
+	for (GDScriptParser::FunctionNode* function = parser->current_function; function != nullptr; function = function->source_lambda != nullptr ? function->source_lambda->parent_function : nullptr) {
+		if (function->is_generic_parameter(first_id)) {
+			result.kind = GDScriptParser::DataType::GENERIC_TYPE;
+			result.generic_param = first;
+			result.generic_owner_function = function;
+			result.type_source = GDScriptParser::DataType::ANNOTATED_EXPLICIT;
+			p_type->resolved_type = result;
+			return result;
+		}
 	}
 	
 	if (parser->current_class && parser->current_class->is_generic_parameter(first_id)) {
@@ -8227,6 +8229,23 @@ void GDScriptAnalyzer::reduce_ternary_op(GDScriptParser::TernaryOpNode *p_ternar
 	p_ternary_op->type_constraint = result;
 }
 
+static bool _needs_runtime_type_test(const GDScriptParser::DataType& p_type) {
+	if (p_type.kind == GDScriptParser::DataType::GENERIC_TYPE || p_type.kind == GDScriptParser::DataType::TRAIT_OBJECT || p_type.kind == GDScriptParser::DataType::ENUM || !p_type.trait_bound_names.is_empty()) {
+		return true;
+	}
+	for (int i = 0; i < p_type.container_element_types.size(); i++) {
+		if (_needs_runtime_type_test(p_type.get_container_element_type_or_variant(i))) {
+			return true;
+		}
+	}
+	for (const KeyValue<StringName, GDScriptParser::DataType>& E : p_type.generic_type_bindings) {
+		if (_needs_runtime_type_test(E.value)) {
+			return true;
+		}
+	}
+	return false;
+}
+
 void GDScriptAnalyzer::reduce_type_test(GDScriptParser::TypeTestNode *p_type_test) {
 	GDScriptParser::DataType result;
 	result.type_source = GDScriptParser::DataType::ANNOTATED_EXPLICIT;
@@ -8274,7 +8293,7 @@ void GDScriptAnalyzer::reduce_type_test(GDScriptParser::TypeTestNode *p_type_tes
 		return;
 	}
 
-	if (p_type_test->operand->is_constant) {
+	if (p_type_test->operand->is_constant && !_needs_runtime_type_test(test_type)) {
 		p_type_test->is_constant = true;
 		p_type_test->reduced_value = false;
 
@@ -8289,7 +8308,7 @@ void GDScriptAnalyzer::reduce_type_test(GDScriptParser::TypeTestNode *p_type_tes
 
 	if (!is_type_compatible(test_type, operand_type) && !is_type_compatible(operand_type, test_type)) {
 
-		if (operand_type.kind == GDScriptParser::DataType::GENERIC_TYPE) {
+		if (operand_type.kind == GDScriptParser::DataType::GENERIC_TYPE || test_type.kind == GDScriptParser::DataType::GENERIC_TYPE || test_type.kind == GDScriptParser::DataType::TRAIT_OBJECT) {
 			/// do nothing :fire: because T is unknown at compile-time
 		} else if (operand_type.is_hard_type()) {
 			push_error(vformat(R"(Expression is of type "%s" so it can't be of type "%s".)", operand_type.to_string(), test_type.to_string()), p_type_test->operand);
@@ -8615,7 +8634,7 @@ Variant GDScriptAnalyzer::make_type_test_reduced_value(GDScriptParser::TypeTestN
 	}
 
 	GDScriptParser::DataType test_type = type_from_metatype(p_type_test->test_type->resolved_type);
-	if (!test_type.is_set()) {
+	if (!test_type.is_set() || _needs_runtime_type_test(test_type)) {
 		return Variant();
 	}
 
@@ -8648,9 +8667,17 @@ Array GDScriptAnalyzer::make_array_from_element_datatype(const GDScriptParser::D
 			script_type.reference_ptr(scr->find_class(p_element_datatype.class_type->fqcn));
 		}
 
-		array.set_typed(p_element_datatype.builtin_type, p_element_datatype.native_type, script_type);
+		ContainerTypeValidate element;
+		element.variant_type = p_element_datatype.builtin_type;
+		element.class_name = p_element_datatype.native_type;
+		element.script = script_type;
+		element.trait_names = p_element_datatype.trait_bound_names;
+		array.set_typed_nested(element);
 	} else {
-		array.set_typed(p_element_datatype.builtin_type, StringName(), Variant());
+		ContainerTypeValidate element;
+		element.variant_type = p_element_datatype.builtin_type;
+		element.trait_names = p_element_datatype.trait_bound_names;
+		array.set_typed_nested(element);
 	}
 
 	return array;
@@ -8695,7 +8722,17 @@ Dictionary GDScriptAnalyzer::make_dictionary_from_element_datatype(const GDScrip
 		value_script = script_type;
 	}
 
-	dictionary.set_typed(p_key_element_datatype.builtin_type, key_name, key_script, p_value_element_datatype.builtin_type, value_name, value_script);
+	ContainerTypeValidate key_validator;
+	key_validator.variant_type = p_key_element_datatype.builtin_type;
+	key_validator.class_name = key_name;
+	key_validator.script = key_script;
+	key_validator.trait_names = p_key_element_datatype.trait_bound_names;
+	ContainerTypeValidate value_validator;
+	value_validator.variant_type = p_value_element_datatype.builtin_type;
+	value_validator.class_name = value_name;
+	value_validator.script = value_script;
+	value_validator.trait_names = p_value_element_datatype.trait_bound_names;
+	dictionary.set_typed_nested(key_validator, value_validator);
 	return dictionary;
 }
 
@@ -9509,6 +9546,23 @@ bool GDScriptAnalyzer::is_type_compatible_strict_collections(const GDScriptParse
 }
 
 // TODO: Add safe/unsafe return variable (for variant cases)
+static bool _same_element_traits(const GDScriptParser::DataType& p_a, const GDScriptParser::DataType& p_b) {
+	if (p_a.trait_bound_names.size() != p_b.trait_bound_names.size()) {
+		return false;
+	}
+	for (const StringName& trait_name : p_a.trait_bound_names) {
+		if (!p_b.trait_bound_names.has(trait_name)) {
+			return false;
+		}
+	}
+	for (int i = 0; i < p_a.container_element_types.size() || i < p_b.container_element_types.size(); i++) {
+		if (!_same_element_traits(p_a.get_container_element_type_or_variant(i), p_b.get_container_element_type_or_variant(i))) {
+			return false;
+		}
+	}
+	return true;
+}
+
 bool GDScriptAnalyzer::check_type_compatibility(const GDScriptParser::DataType &p_target, const GDScriptParser::DataType &p_source, bool p_allow_implicit_conversion, const GDScriptParser::Node *p_source_node, const GDScriptParser::ClassNode* p_class, const GDScriptParser::FunctionNode* p_func, GDScriptTraitAnalyzer* p_trait_analyzer) {
 	// These return "true" so it doesn't affect users negatively.
 	ERR_FAIL_COND_V_MSG(!p_target.is_set(), true, "Parser bug (please report): Trying to check compatibility of unset target type");
@@ -9768,16 +9822,16 @@ bool GDScriptAnalyzer::check_type_compatibility(const GDScriptParser::DataType &
 		if (valid && p_target.builtin_type == Variant::ARRAY && p_source.builtin_type == Variant::ARRAY) {
 			// Check the element type.
 			if (p_target.has_container_element_type(0) && p_source.has_container_element_type(0)) {
-				valid = p_target.get_container_element_type(0) == p_source.get_container_element_type(0);
+				valid = p_target.get_container_element_type(0) == p_source.get_container_element_type(0) && _same_element_traits(p_target.get_container_element_type(0), p_source.get_container_element_type(0));
 			}
 		}
 		if (valid && p_target.builtin_type == Variant::DICTIONARY && p_source.builtin_type == Variant::DICTIONARY) {
 			// Check the element types.
 			if (p_target.has_container_element_type(0) && p_source.has_container_element_type(0)) {
-				valid = p_target.get_container_element_type(0) == p_source.get_container_element_type(0);
+				valid = p_target.get_container_element_type(0) == p_source.get_container_element_type(0) && _same_element_traits(p_target.get_container_element_type(0), p_source.get_container_element_type(0));
 			}
 			if (valid && p_target.has_container_element_type(1) && p_source.has_container_element_type(1)) {
-				valid = p_target.get_container_element_type(1) == p_source.get_container_element_type(1);
+				valid = p_target.get_container_element_type(1) == p_source.get_container_element_type(1) && _same_element_traits(p_target.get_container_element_type(1), p_source.get_container_element_type(1));
 			}
 		}
 		if (valid && p_target.builtin_type == Variant::CALLABLE && p_target.has_callable_signature && p_source.has_callable_signature) {

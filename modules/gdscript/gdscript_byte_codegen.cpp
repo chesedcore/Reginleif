@@ -705,6 +705,14 @@ void GDScriptByteCodeGenerator::write_binary_operator(const Address &p_target, V
 }
 
 void GDScriptByteCodeGenerator::write_type_test(const Address &p_target, const Address &p_source, const GDScriptDataType &p_type) {
+	if (p_type.generic_param_index >= 0 || (p_type.kind == GDScriptDataType::VARIANT && !p_type.trait_names.is_empty()) || !p_type.enum_values.is_empty()) {
+		append_opcode(GDScriptFunction::OPCODE_TYPE_TEST_GENERIC);
+		append(p_target);
+		append(p_source);
+		append(VALIDATOR_OPERAND(_make_element_validator(p_type)));
+		return;
+	}
+
 	switch (p_type.kind) {
 		case GDScriptDataType::BUILTIN: {
 			if (p_type.builtin_type == Variant::ARRAY && p_type.has_container_element_type(0)) {
@@ -1013,6 +1021,15 @@ void GDScriptByteCodeGenerator::write_get_static_variable(const Address &p_targe
 	append(p_index);
 }
 
+void GDScriptByteCodeGenerator::_write_trait_check(const Address& p_source, const GDScriptDataType& p_type) {
+	if (p_type.trait_names.is_empty()) {
+		return;
+	}
+	append_opcode(GDScriptFunction::OPCODE_CHECK_GENERIC_INSTANCE);
+	append(p_source);
+	append(VALIDATOR_OPERAND(_make_element_validator(p_type)));
+}
+
 void GDScriptByteCodeGenerator::write_assign_with_conversion(const Address &p_target, const Address &p_source) {
 
 	///[Monarch] the user only hits this case if there is a generic parameter as the function param
@@ -1023,6 +1040,8 @@ void GDScriptByteCodeGenerator::write_assign_with_conversion(const Address &p_ta
 		write_assign(p_target, p_source);
 		return;
 	}
+
+	_write_trait_check(p_source, p_target.type);
 
 	switch (p_target.type.kind) {
 		case GDScriptDataType::BUILTIN: {
@@ -1077,6 +1096,8 @@ void GDScriptByteCodeGenerator::write_assign_with_conversion(const Address &p_ta
 }
 
 void GDScriptByteCodeGenerator::write_assign(const Address &p_target, const Address &p_source) {
+	_write_trait_check(p_source, p_target.type);
+
 	if (p_target.type.kind == GDScriptDataType::BUILTIN && p_target.type.builtin_type == Variant::ARRAY && p_target.type.has_container_element_type(0)) {
 		append_opcode(GDScriptFunction::OPCODE_ASSIGN_TYPED_ARRAY);
 		append(p_target);
@@ -2000,6 +2021,8 @@ void GDScriptByteCodeGenerator::write_newline(int p_line) {
 }
 
 void GDScriptByteCodeGenerator::write_return(const Address &p_return_value, bool p_use_conversion) {
+	_write_trait_check(p_return_value, function->return_type);
+
 	if (!p_use_conversion) {
 		append_opcode(GDScriptFunction::OPCODE_RETURN);
 		append(p_return_value);
@@ -2010,7 +2033,9 @@ void GDScriptByteCodeGenerator::write_return(const Address &p_return_value, bool
 
 	switch (return_type.kind) {
 		case GDScriptDataType::VARIANT: {
-			ERR_PRINT("Compiler bug: Unresolved return.");
+			if (return_type.trait_names.is_empty()) {
+				ERR_PRINT("Compiler bug: Unresolved return.");
+			}
 
 			// Shouldn't get here, but fail-safe to a regular return.
 			append_opcode(GDScriptFunction::OPCODE_RETURN);
