@@ -153,7 +153,9 @@ ContainerTypeValidate ContainerTypeValidate::resolved(const ContainerTypeValidat
 		if (p_args != nullptr && param_index < p_count) {
 			return p_args[param_index];
 		}
-		return ContainerTypeValidate(); ///boom >.<
+		ContainerTypeValidate unknown;
+		unknown.unresolved = true;
+		return unknown; ///boom >.<
 	}
 
 	ContainerTypeValidate result = *this;
@@ -166,5 +168,12 @@ ContainerTypeValidate ContainerTypeValidate::resolved(const ContainerTypeValidat
 }
 
 String ContainerTypeValidate::error_string(const Variant &p_variant, const char *p_slot) const {
-	return vformat("Cannot convert %s of type '%s' into '%s'.", p_slot, VariantTypeHelpers::get_type_display_name(p_variant), VariantTypeHelpers::get_display_name(*this));
+	String expected = VariantTypeHelpers::get_display_name(*this);
+	if (variant_type == Variant::NIL && !trait_names.is_empty()) {
+		expected = "impl ";
+		for (int i = 0; i < trait_names.size(); i++) {
+			expected += (i > 0 ? " + " : "") + String(trait_names[i]);
+		}
+	}
+	return vformat("Cannot convert %s of type '%s' into '%s'.", p_slot, VariantTypeHelpers::get_type_display_name(p_variant), expected);
 }
