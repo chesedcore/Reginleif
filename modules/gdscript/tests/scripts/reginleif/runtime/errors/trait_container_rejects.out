@@ -1,0 +1,23 @@
+GDTEST_RUNTIME_ERROR
+>> ERROR: Condition "!value" is true.
+>>   Cannot convert element of type 'String' into 'impl IsCheckCounted'.
+[7]
+>> ERROR: Condition "!value" is true.
+>>   Cannot convert element of type 'String' into 'impl IsCheckCounted'.
+[7]
+>> ERROR: Condition "!value" is true.
+>>   Cannot convert element of type 'String' into 'impl IsCheckCounted'.
+[7]
+>> ERROR: Condition "!value" is true.
+>>   Cannot convert value of type 'String' into 'impl IsCheckCounted'.
+{ "ok": 7 }
+>> ERROR: Condition "!key" is true.
+>>   Cannot convert key of type 'String' into 'impl IsCheckCounted'.
+{ 7: "ok" }
+>> ERROR: Condition "!value" is true.
+>>   Cannot convert element of type 'String' into 'impl IsCheckCounted'.
+[7]
+>> ERROR: Condition "!value" is true.
+>>   Cannot convert element of type 'String' into 'impl IsCheckCounted'.
+[7]
+>> SCRIPT ERROR at reginleif/runtime/errors/trait_container_rejects.gd:35 on test(): Invalid type in function 'take (via call)' in base 'RefCounted (trait_container_rejects.gd)'. The array of argument 2 (Array) does not have the same element type as the expected typed array argument.

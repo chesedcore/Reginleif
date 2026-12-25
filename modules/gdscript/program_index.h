@@ -358,6 +358,7 @@ class ProgramIndexService {
 	HashMap<String, DependencySet> script_deps;
 	Vector<String> pending_stale;
 	uint64_t epoch_counter = 0;
+	SafeNumeric<uint64_t> current_epoch;
 	SafeFlag populated;
 
 	static ProgramIndexService* singleton;
@@ -368,6 +369,7 @@ public:
 	static ProgramIndexService* get_singleton() { return singleton; }
 
 	Ref<ProgramIndex> get_snapshot() const;
+	uint64_t get_epoch() const { return current_epoch.get(); }
 
 	///blocks until the index covers the project. call this ONCE at the entry of an analysis pass
 	void ensure_populated(const String& p_root = "res://");

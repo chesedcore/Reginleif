@@ -1,0 +1,2 @@
+GDTEST_ANALYZER_ERROR
+>> ERROR at line 3: Cannot assign a value of type Array[int] to variable "_counted" with specified type Array[impl IsCheckCounted].

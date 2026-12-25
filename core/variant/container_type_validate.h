@@ -58,6 +58,38 @@ struct ContainerTypeValidate : ContainerType {
 
 	const char *where = "container";
 
+	Vector<StringName> trait_names;
+	bool unresolved = false;
+
+	inline static bool (*trait_checker)(const Variant& p_value, const StringName& p_trait_name) = nullptr;
+
+	bool has_same_traits(const ContainerTypeValidate& p_type) const {
+		if (trait_names.size() != p_type.trait_names.size()) {
+			return false;
+		}
+		for (const StringName& trait_name : trait_names) {
+			if (!p_type.trait_names.has(trait_name)) {
+				return false;
+			}
+		}
+		return true;
+	}
+
+	bool satisfies_traits(const Variant& p_variant) const {
+		if (trait_names.is_empty() || trait_checker == nullptr || p_variant.get_type() == Variant::NIL) {
+			return true;
+		}
+		if (p_variant.get_type() == Variant::OBJECT && p_variant.get_validated_object() == nullptr) {
+			return true;
+		}
+		for (const StringName& trait_name : trait_names) {
+			if (!trait_checker(p_variant, trait_name)) {
+				return false;
+			}
+		}
+		return true;
+	}
+
 	ContainerTypeValidate resolved(const ContainerTypeValidate *p_args, int p_count) const;
 
 private:
@@ -69,7 +101,7 @@ private:
 	const Variant *_internal_convert_variant(const Variant &p_variant, Variant &r_tmp_variant) const;
 	_FORCE_INLINE_ const Variant *_internal_validate(const Variant &p_variant, Variant &r_tmp_variant) const {
 		if (variant_type == Variant::NIL) {
-			return &p_variant;
+			return satisfies_traits(p_variant) ? &p_variant : nullptr;
 		}
 		if (p_variant.get_type() != variant_type) {
 			if (p_variant.get_type() == Variant::NIL && variant_type == Variant::OBJECT) {
@@ -80,7 +112,7 @@ private:
 		if (variant_type != Variant::OBJECT) {
 			return &p_variant;
 		}
-		return _internal_validate_object(p_variant) ? &p_variant : nullptr;
+		return _internal_validate_object(p_variant) && satisfies_traits(p_variant) ? &p_variant : nullptr;
 	}
 	bool _internal_validate_object(const Variant &p_variant) const;
 
@@ -104,7 +136,7 @@ public:
 	}
 
 	_FORCE_INLINE_ bool validate_object(const Variant& p_variant) const {
-		return _internal_validate_object(p_variant);
+		return _internal_validate_object(p_variant) && satisfies_traits(p_variant);
 	}
 
 	_FORCE_INLINE_ bool test_validate(const Variant &p_variant) const {
@@ -123,7 +155,7 @@ public:
 			const ContainerTypeValidate &lhs = *current.lhs;
 			const ContainerTypeValidate &rhs = *current.rhs;
 
-			if (lhs.variant_type != rhs.variant_type) {
+			if (lhs.variant_type != rhs.variant_type || !lhs.has_same_traits(rhs)) {
 				return false;
 			}
 			if (lhs.variant_type != Variant::OBJECT) {
@@ -170,7 +202,7 @@ public:
 			const ContainerTypeValidate &lhs = *current.lhs;
 			const ContainerTypeValidate &rhs = *current.rhs;
 
-			if (lhs.variant_type != rhs.variant_type || lhs.class_name != rhs.class_name || lhs.script != rhs.script || lhs.param_index != rhs.param_index) {
+			if (lhs.variant_type != rhs.variant_type || lhs.class_name != rhs.class_name || lhs.script != rhs.script || lhs.param_index != rhs.param_index || !lhs.has_same_traits(rhs)) {
 				return false;
 			}
 			if (lhs.nested_types.size() != rhs.nested_types.size()) {
@@ -188,4 +220,5 @@ public:
 	_FORCE_INLINE_ bool operator!=(const ContainerTypeValidate &p_type) const {
 		return !(*this == p_type);
 	}
+
 };

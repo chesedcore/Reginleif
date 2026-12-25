@@ -46,6 +46,8 @@ class GDScript;
 class GDScriptDataType {
 public:
 	Vector<GDScriptDataType> container_element_types;
+	Vector<StringName> trait_names;
+	Vector<int64_t> enum_values;
 
 	enum Kind {
 		VARIANT, // Can be any type.
@@ -131,7 +133,9 @@ public:
 				native_type == p_other.native_type &&
 				enum_native_type == p_other.enum_native_type &&
 				(script_type == p_other.script_type || script_type_ref == p_other.script_type_ref) &&
-				container_element_types == p_other.container_element_types;
+				container_element_types == p_other.container_element_types &&
+				trait_names == p_other.trait_names &&
+				enum_values == p_other.enum_values;
 	}
 
 	bool operator!=(const GDScriptDataType &p_other) const {
@@ -146,6 +150,8 @@ public:
 		script_type = p_other.script_type;
 		script_type_ref = p_other.script_type_ref;
 		container_element_types = p_other.container_element_types;
+		trait_names = p_other.trait_names;
+		enum_values = p_other.enum_values;
 		generic_param_index = p_other.generic_param_index;
 	}
 

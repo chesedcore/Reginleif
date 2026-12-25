@@ -117,6 +117,9 @@ void GDScriptLambdaCallable::call(const Variant **p_arguments, int p_argcount, V
 			args[i + captures_amount] = p_arguments[i];
 		}
 
+		if (!type_args.is_empty()) {
+			GDScriptPendingTypeArgs::get().push(function->get_name(), type_args);
+		}
 		r_return_value = function->call(nullptr, args, total_argcount, r_call_error);
 		switch (r_call_error.error) {
 			case Callable::CallError::CALL_ERROR_INVALID_ARGUMENT:
@@ -146,6 +149,9 @@ void GDScriptLambdaCallable::call(const Variant **p_arguments, int p_argcount, V
 				break;
 		}
 	} else {
+		if (!type_args.is_empty()) {
+			GDScriptPendingTypeArgs::get().push(function->get_name(), type_args);
+		}
 		r_return_value = function->call(nullptr, p_arguments, p_argcount, r_call_error);
 	}
 }
@@ -249,6 +255,9 @@ void GDScriptLambdaSelfCallable::call(const Variant **p_arguments, int p_argcoun
 			args[i + captures_amount] = p_arguments[i];
 		}
 
+		if (!type_args.is_empty()) {
+			GDScriptPendingTypeArgs::get().push(function->get_name(), type_args);
+		}
 		r_return_value = function->call(static_cast<GDScriptInstance *>(object->get_script_instance()), args, total_argcount, r_call_error);
 		switch (r_call_error.error) {
 			case Callable::CallError::CALL_ERROR_INVALID_ARGUMENT:
@@ -278,6 +287,9 @@ void GDScriptLambdaSelfCallable::call(const Variant **p_arguments, int p_argcoun
 				break;
 		}
 	} else {
+		if (!type_args.is_empty()) {
+			GDScriptPendingTypeArgs::get().push(function->get_name(), type_args);
+		}
 		r_return_value = function->call(static_cast<GDScriptInstance *>(object->get_script_instance()), p_arguments, p_argcount, r_call_error);
 	}
 }
