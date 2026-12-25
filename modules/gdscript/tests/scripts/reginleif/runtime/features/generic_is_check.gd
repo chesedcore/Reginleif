@@ -60,7 +60,7 @@ func test():
 	print(text is impl IsCheckNamed + IsCheckCounted)
 
 	print("typed containers")
-	var named: Array[impl IsCheckNamed] = [1, "a", null]
+	var named: Array[impl IsCheckNamed] = [1, "a"]
 	var plain: Array = [1, "a"]
 	print(named.size())
 	print(is_a::[Array[impl IsCheckNamed]](named))

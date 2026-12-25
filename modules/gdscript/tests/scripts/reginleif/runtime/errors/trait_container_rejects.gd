@@ -2,7 +2,7 @@ func take(values: Array[impl IsCheckCounted]) -> void:
 	print(values)
 
 func test():
-	var bad: Variant = [1, "a"]
+	var bad: Array = [1, "a"]
 
 	var assigned: Array[impl IsCheckCounted] = [7]
 	assigned.assign(bad)
