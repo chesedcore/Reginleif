@@ -1,0 +1,2 @@
+GDTEST_ANALYZER_ERROR
+>> ERROR at line 5: [Reginleif] Generic call argument 'T' for parameter 'T' violates upper bound 'impl ForwardMakeable'.

@@ -9577,6 +9577,20 @@ bool GDScriptAnalyzer::check_type_compatibility(const GDScriptParser::DataType &
 			}
 			return true;
 		}
+
+		GDScriptParser::DataType bound = p_source;
+		HashSet<const GDScriptParser::IdentifierNode*> visited;
+		while (bound.kind == GDScriptParser::DataType::GENERIC_TYPE) {
+			const GDScriptParser::IdentifierNode* decl = find_generic_decl(bound);
+			if (decl == nullptr || decl->generic_upper_bound == nullptr || visited.has(decl) || !decl->generic_upper_bound->resolved_type.is_set()) {
+				break;
+			}
+			visited.insert(decl);
+			bound = type_from_metatype(decl->generic_upper_bound->resolved_type);
+		}
+		if (p_source.kind == GDScriptParser::DataType::GENERIC_TYPE && bound.kind != GDScriptParser::DataType::GENERIC_TYPE) {
+			return check_type_compatibility(p_target, bound, p_allow_implicit_conversion, p_source_node, p_class, p_func, p_trait_analyzer);
+		}
 		
 		for (const StringName& trait_name : p_target.trait_bound_names) {
 			Ref<GDScriptTrait> trait_ref;
