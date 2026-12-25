@@ -925,6 +925,7 @@ Vector<String> ProgramIndexService::commit() {
 	{
 		MutexLock lock(mutex);
 		current = built;
+		current_epoch.set(epoch);
 		for (const KeyValue<String, DependencySet>& S : script_deps) {
 			bool holds = true;
 			for (const KeyValue<Query, Fingerprint>& D : S.value.deps) {

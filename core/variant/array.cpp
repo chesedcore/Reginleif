@@ -219,6 +219,21 @@ void Array::assign(const Array &p_array) {
 	const ContainerTypeValidate &typed = _p->typed;
 	const ContainerTypeValidate &source_typed = p_array._p->typed;
 
+	if (typed != source_typed && !typed.trait_names.is_empty()) {
+		Vector<Variant> checked;
+		checked.resize(p_array._p->array.size());
+		Variant* checked_data = checked.ptrw();
+		for (int i = 0; i < checked.size(); i++) {
+			const Variant& element = p_array._p->array[i];
+			Variant tmp;
+			const Variant* value = typed.validate(element, tmp);
+			ERR_FAIL_COND_MSG(!value, typed.error_string(element, "element"));
+			checked_data[i] = *value;
+		}
+		_p->array = checked;
+		return;
+	}
+
 	if (typed == source_typed || typed.variant_type == Variant::NIL || (source_typed.variant_type == Variant::OBJECT && typed.can_reference(source_typed))) {
 		// from same to same or
 		// from anything to variants or
@@ -291,7 +306,7 @@ void Array::push_back(const Variant &p_value) {
 void Array::append_array(const Array &p_array) {
 	ERR_FAIL_COND_MSG(_p->read_only, "Array is in read-only state.");
 
-	if (!is_typed() || _p->typed.can_reference(p_array._p->typed)) {
+	if ((!is_typed() && _p->typed.trait_names.is_empty()) || _p->typed.can_reference(p_array._p->typed)) {
 		_p->array.append_array(p_array._p->array);
 		return;
 	}

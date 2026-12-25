@@ -406,9 +406,7 @@ uint32_t Dictionary::recursive_hash(int p_recursion_count) const {
 
 Array Dictionary::keys() const {
 	Array varr;
-	if (is_typed_key()) {
-		varr.set_typed(get_typed_key_builtin(), get_typed_key_class_name(), get_typed_key_script());
-	}
+	varr.set_typed_nested(_p->typed_key);
 	if (_p->variant_map.is_empty()) {
 		return varr;
 	}
@@ -426,9 +424,7 @@ Array Dictionary::keys() const {
 
 Array Dictionary::values() const {
 	Array varr;
-	if (is_typed_value()) {
-		varr.set_typed(get_typed_value_builtin(), get_typed_value_class_name(), get_typed_value_script());
-	}
+	varr.set_typed_nested(_p->typed_value);
 	if (_p->variant_map.is_empty()) {
 		return varr;
 	}
@@ -450,6 +446,21 @@ void Dictionary::assign(const Dictionary &p_dictionary) {
 
 	const ContainerTypeValidate &typed_value = _p->typed_value;
 	const ContainerTypeValidate &typed_value_source = p_dictionary._p->typed_value;
+
+	if ((typed_key != typed_key_source || typed_value != typed_value_source) && (!typed_key.trait_names.is_empty() || !typed_value.trait_names.is_empty())) {
+		HashMap<Variant, Variant, HashMapHasherDefault, StringLikeVariantComparator> checked;
+		for (const KeyValue<Variant, Variant>& E : p_dictionary._p->variant_map) {
+			Variant key_tmp;
+			const Variant* key = typed_key.validate(E.key, key_tmp);
+			ERR_FAIL_COND_MSG(!key, typed_key.error_string(E.key, "key"));
+			Variant value_tmp;
+			const Variant* value = typed_value.validate(E.value, value_tmp);
+			ERR_FAIL_COND_MSG(!value, typed_value.error_string(E.value, "value"));
+			checked.insert(*key, *value);
+		}
+		_p->variant_map = checked;
+		return;
+	}
 
 	if ((typed_key == typed_key_source || typed_key.variant_type == Variant::NIL || (typed_key_source.variant_type == Variant::OBJECT && typed_key.can_reference(typed_key_source))) &&
 			(typed_value == typed_value_source || typed_value.variant_type == Variant::NIL || (typed_value_source.variant_type == Variant::OBJECT && typed_value.can_reference(typed_value_source)))) {

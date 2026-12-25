@@ -32,6 +32,8 @@
 
 #include "gdscript.h"
 
+#include "core/variant/container_type_validate.h"
+
 #include "core/object/ref_counted.h"
 #include "core/templates/vector.h"
 #include "core/variant/callable.h"
@@ -49,6 +51,7 @@ class GDScriptLambdaCallable : public CallableCustom {
 	uint32_t h;
 
 	Vector<Variant> captures;
+	Vector<ContainerTypeValidate> type_args;
 
 	static bool compare_equal(const CallableCustom *p_a, const CallableCustom *p_b);
 	static bool compare_less(const CallableCustom *p_a, const CallableCustom *p_b);
@@ -67,6 +70,7 @@ public:
 	GDScriptLambdaCallable(GDScriptLambdaCallable &) = delete;
 	GDScriptLambdaCallable(const GDScriptLambdaCallable &) = delete;
 	GDScriptLambdaCallable(Ref<GDScript> p_script, GDScriptFunction *p_function, const Vector<Variant> &p_captures);
+	void set_type_args(const Vector<ContainerTypeValidate>& p_type_args) { type_args = p_type_args; }
 	virtual ~GDScriptLambdaCallable() = default;
 };
 
@@ -78,6 +82,7 @@ class GDScriptLambdaSelfCallable : public CallableCustom {
 	uint32_t h;
 
 	Vector<Variant> captures;
+	Vector<ContainerTypeValidate> type_args;
 
 	static bool compare_equal(const CallableCustom *p_a, const CallableCustom *p_b);
 	static bool compare_less(const CallableCustom *p_a, const CallableCustom *p_b);
@@ -97,5 +102,6 @@ public:
 	GDScriptLambdaSelfCallable(const GDScriptLambdaSelfCallable &) = delete;
 	GDScriptLambdaSelfCallable(Ref<RefCounted> p_self, GDScriptFunction *p_function, const Vector<Variant> &p_captures);
 	GDScriptLambdaSelfCallable(Object *p_self, GDScriptFunction *p_function, const Vector<Variant> &p_captures);
+	void set_type_args(const Vector<ContainerTypeValidate>& p_type_args) { type_args = p_type_args; }
 	virtual ~GDScriptLambdaSelfCallable() = default;
 };

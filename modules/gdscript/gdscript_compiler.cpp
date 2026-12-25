@@ -236,7 +236,8 @@ GDScriptDataType GDScriptCompiler::_gdtype_from_datatype(const GDScriptParser::D
 		} break;
 
 		case GDScriptParser::DataType::TRAIT_OBJECT: {
-			return GDScriptDataType();
+			result.trait_names = p_datatype.trait_bound_names;
+			return result;
 		} break;
 
 		case GDScriptParser::DataType::CLASS: {
@@ -299,6 +300,9 @@ GDScriptDataType GDScriptCompiler::_gdtype_from_datatype(const GDScriptParser::D
 			result.kind = GDScriptDataType::BUILTIN;
 			result.builtin_type = p_datatype.builtin_type;
 			result.enum_native_type = p_datatype.native_type;
+			for (const KeyValue<StringName, int64_t>& E : p_datatype.enum_values) {
+				result.enum_values.push_back(E.value);
+			}
 			break;
 		case GDScriptParser::DataType::RESOLVING:
 		case GDScriptParser::DataType::UNRESOLVED: {
@@ -321,6 +325,7 @@ GDScriptDataType GDScriptCompiler::_gdtype_from_datatype(const GDScriptParser::D
 		result.set_container_element_type(i, _gdtype_from_datatype(p_datatype.get_container_element_type_or_variant(i), p_owner, false));
 	}
 
+	result.trait_names = p_datatype.trait_bound_names;
 	return result;
 }
 
@@ -860,7 +865,7 @@ GDScriptCodeGenerator::Address GDScriptCompiler::_parse_expression(CodeGen &code
 
 				const GDScriptDataType static_call_type = _type_argument_from_datatype(static_call_base, codegen.script);
 				if (static_call_base.kind == GDScriptParser::DataType::GENERIC_TYPE && static_call_type.generic_param_index < 0) {
-					_set_error(vformat(R"*([Reginleif] The type parameter cannot be used to call "%s()" here. Its type argument is not available at runtime in this scope (lambdas and static members are not supported).)*", String(call->function_name)), call);
+					_set_error(vformat(R"*([Reginleif] The type parameter cannot be used to call "%s()" here. Its type argument is not available at runtime in this scope (static members are not supported).)*", String(call->function_name)), call);
 					r_error = ERR_COMPILATION_FAILED;
 					return GDScriptCodeGenerator::Address();
 				}
@@ -1308,14 +1313,36 @@ GDScriptCodeGenerator::Address GDScriptCompiler::_parse_expression(CodeGen &code
 			GDScriptCodeGenerator::Address result = codegen.add_temporary(_gdtype_from_datatype(type_test->type_constraint, codegen.script));
 
 			GDScriptCodeGenerator::Address operand = _parse_expression(codegen, r_error, type_test->operand);
-			GDScriptDataType test_type = _gdtype_from_datatype(type_test->test_datatype, codegen.script, false);
+			const bool tests_type_param = type_test->test_datatype.kind == GDScriptParser::DataType::GENERIC_TYPE;
+			GDScriptDataType test_type = tests_type_param ? _type_argument_from_datatype(type_test->test_datatype, codegen.script) : _gdtype_from_datatype(type_test->test_datatype, codegen.script, false);
 			if (r_error) {
 				return GDScriptCodeGenerator::Address();
 			}
 
+			const auto mentions_unavailable_param = [this](const auto& p_self, const GDScriptParser::DataType& p_type) -> bool {
+				if (p_type.kind == GDScriptParser::DataType::GENERIC_TYPE) {
+					return _generic_param_index_in_scope(p_type) < 0;
+				}
+				for (int i = 0; i < p_type.container_element_types.size(); i++) {
+					if (p_self(p_self, p_type.get_container_element_type_or_variant(i))) {
+						return true;
+					}
+				}
+				for (const KeyValue<StringName, GDScriptParser::DataType>& E : p_type.generic_type_bindings) {
+					if (p_self(p_self, E.value)) {
+						return true;
+					}
+				}
+				return false;
+			};
+
 			if (type_test->trait_test_name != StringName()) {
 				gen->write_trait_test(result, operand, type_test->trait_test_name);
-			} else if (test_type.has_type()) {
+			} else if (mentions_unavailable_param(mentions_unavailable_param, type_test->test_datatype)) {
+				_set_error(R"([Reginleif] The type parameter cannot be used with "is" here. Its type argument is not available at runtime in this scope (static members are not supported).)", type_test);
+				r_error = ERR_COMPILATION_FAILED;
+				return GDScriptCodeGenerator::Address();
+			} else if (tests_type_param || test_type.has_type() || !test_type.trait_names.is_empty()) {
 				gen->write_type_test(result, operand, test_type);
 			} else if (!type_test->test_datatype.is_set()) {
 				ERR_PRINT("[Reginleif] Compiler bug, please report: `is` check compiled with no resolved type (defaulting to false, NOT true).");
@@ -2785,6 +2812,9 @@ Error GDScriptCompiler::_parse_block(CodeGen &codegen, const GDScriptParser::Sui
 				}
 
 				gen->write_for(iterator, for_n->use_conversion_assign, range_call != nullptr);
+				if (!iterator.type.trait_names.is_empty()) {
+					gen->write_assign(iterator, iterator);
+				}
 
 				// Loop variables must be cleared even when `break`/`continue` is used.
 				List<GDScriptCodeGenerator::Address> loop_locals = _add_block_locals(codegen, for_n->loop, p_sibling_pool);
@@ -3057,8 +3087,8 @@ GDScriptFunction *GDScriptCompiler::_parse_function(Error &r_error, GDScript *p_
 	};
 	const bool can_reify = !p_for_lambda && !p_func_is_native_impl_method;
 	ReifiedScope reified_scope(reified_generic_function, reified_generic_class,
-			(can_reify && p_func != nullptr && p_func->has_generic_parameters()) ? p_func : nullptr,
-			(can_reify && p_class != nullptr && p_class->generic_parameters.size() > 0 && !(p_func != nullptr && p_func->is_static)) ? p_class : nullptr);
+			p_for_lambda ? reified_generic_function : ((can_reify && p_func != nullptr && p_func->has_generic_parameters()) ? p_func : nullptr),
+			p_for_lambda ? reified_generic_class : ((can_reify && p_class != nullptr && p_class->generic_parameters.size() > 0 && !(p_func != nullptr && p_func->is_static)) ? p_class : nullptr));
 
 	codegen.class_node = p_class;
 	codegen.script = p_script;
@@ -3169,11 +3199,19 @@ GDScriptFunction *GDScriptCompiler::_parse_function(Error &r_error, GDScript *p_
 		method_info.default_arguments.append_array(p_func->default_arg_values);
 	}
 
-	if (reified_generic_class != nullptr) {
-		codegen.generator->write_load_instance_type_args(reified_generic_class->generic_parameters.size());
-	}
-	if (reified_generic_function != nullptr) {
-		codegen.generator->write_load_type_args(reified_generic_function->generic_parameters.size());
+	if (p_for_lambda) {
+		int count = reified_generic_class != nullptr ? reified_generic_class->generic_parameters.size() : 0;
+		count += reified_generic_function != nullptr ? reified_generic_function->generic_parameters.size() : 0;
+		if (count > 0) {
+			codegen.generator->write_load_type_args(count);
+		}
+	} else {
+		if (reified_generic_class != nullptr) {
+			codegen.generator->write_load_instance_type_args(reified_generic_class->generic_parameters.size());
+		}
+		if (reified_generic_function != nullptr) {
+			codegen.generator->write_load_type_args(reified_generic_function->generic_parameters.size());
+		}
 	}
 
 	// Parse initializer if applies.

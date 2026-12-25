@@ -470,6 +470,7 @@ class GDScriptLanguage : public ScriptLanguage {
 
 	mutable Mutex mutex;
 	Vector<StringName> interned_enum_names;
+	HashMap<int, Vector<int64_t>> enum_values_by_id;
 	HashMap<StringName, int> interned_enum_ids;
 
 	friend class GDScript;
@@ -519,6 +520,8 @@ public:
 
 	int get_or_add_enum_id(const StringName& p_enum_key);
 	StringName get_enum_name_from_id(int p_id) const;
+	void set_enum_values(int p_id, const Vector<int64_t>& p_values);
+	bool enum_has_value(int p_id, int64_t p_value) const;
 
 	void register_enum_impl_method(const StringName& p_enum_key, const StringName& p_method_name, GDScriptFunction* p_function);
 	void unregister_enum_impl_methods_for_function(GDScriptFunction* p_function);

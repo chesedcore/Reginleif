@@ -3031,6 +3031,17 @@ int GDScriptLanguage::get_or_add_enum_id(const StringName& p_enum_key) {
 	return cock;
 }
 
+void GDScriptLanguage::set_enum_values(int p_id, const Vector<int64_t>& p_values) {
+	MutexLock lock(mutex);
+	enum_values_by_id[p_id] = p_values;
+}
+
+bool GDScriptLanguage::enum_has_value(int p_id, int64_t p_value) const {
+	MutexLock lock(mutex);
+	const Vector<int64_t>* values = enum_values_by_id.getptr(p_id);
+	return values == nullptr || values->has(p_value);
+}
+
 StringName GDScriptLanguage::get_enum_name_from_id(int p_id) const {
 	MutexLock lock(mutex);
 	if (p_id <= 0 || p_id >= interned_enum_names.size()) {

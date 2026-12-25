@@ -352,9 +352,23 @@ class GDScriptByteCodeGenerator : public GDScriptCodeGenerator {
 		return pos;
 	}
 
+	void _write_trait_check(const Address& p_source, const GDScriptDataType& p_type);
+
+	static bool _same_enums(const ContainerTypeValidate& p_a, const ContainerTypeValidate& p_b) {
+		if (p_a.enum_id != p_b.enum_id) {
+			return false;
+		}
+		for (int i = 0; i < p_a.nested_types.size(); i++) {
+			if (!_same_enums(p_a.nested_types[i], p_b.nested_types[i])) {
+				return false;
+			}
+		}
+		return true;
+	}
+
 	int get_container_validator_pos(const ContainerTypeValidate& p_validator) {
 		for (int i = 0; i < container_validators.size(); i++) {
-			if (container_validators[i] == p_validator) {
+			if (container_validators[i] == p_validator && _same_enums(container_validators[i], p_validator)) {
 				return i;
 			}
 		}
