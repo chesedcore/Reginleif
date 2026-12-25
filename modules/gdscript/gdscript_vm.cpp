@@ -42,7 +42,7 @@
 #include "core/variant/container_type_validate.h"
 #include "core/variant/type_helpers.h"
 
-static bool _gdscript_value_satisfies_trait(const Variant& p_value, const StringName& p_trait_name) {
+static bool _lookup_trait(const Variant& p_value, const StringName& p_trait_name) {
 	if (RGIndex::ProgramIndexService* index_service = RGIndex::ProgramIndexService::get_singleton()) {
 		index_service->ensure_populated();
 		Ref<RGIndex::ProgramIndex> snapshot = index_service->get_snapshot();
@@ -83,6 +83,55 @@ static bool _gdscript_value_satisfies_trait(const Variant& p_value, const String
 
 	return false;
 }
+
+struct TraitCacheEntry {
+	uint64_t epoch = 0;
+	uint64_t script_id = 0;
+	const void* class_name = nullptr;
+	const void* trait_name = nullptr;
+	Variant::Type type = Variant::NIL;
+	bool result = false;
+};
+
+static bool _gdscript_value_satisfies_trait(const Variant& p_value, const StringName& p_trait_name) {
+	RGIndex::ProgramIndexService* index_service = RGIndex::ProgramIndexService::get_singleton();
+	const uint64_t epoch = index_service ? index_service->get_epoch() : 0;
+	if (unlikely(epoch == 0)) {
+		return _lookup_trait(p_value, p_trait_name);
+	}
+
+	TraitCacheEntry key;
+	key.epoch = epoch;
+	key.trait_name = p_trait_name.data_unique_pointer();
+	key.type = p_value.get_type();
+	if (key.type == Variant::OBJECT) {
+		Object* object = p_value.get_validated_object();
+		if (object == nullptr) {
+			return false;
+		}
+		key.class_name = object->get_class_name().data_unique_pointer();
+		if (ScriptInstance* instance = object->get_script_instance()) {
+			key.script_id = (uint64_t)instance->get_script()->get_instance_id();
+		}
+	}
+
+	static constexpr uint32_t CACHE_SIZE = 256;
+	static thread_local TraitCacheEntry cache[CACHE_SIZE];
+	uint32_t hash = hash_murmur3_one_64((uint64_t)(uintptr_t)key.trait_name);
+	hash = hash_murmur3_one_64((uint64_t)(uintptr_t)key.class_name, hash);
+	hash = hash_murmur3_one_64(key.script_id, hash);
+	hash = hash_fmix32(hash_murmur3_one_32(key.type, hash));
+	TraitCacheEntry& entry = cache[hash & (CACHE_SIZE - 1)];
+
+	if (entry.epoch == key.epoch && entry.script_id == key.script_id && entry.class_name == key.class_name && entry.trait_name == key.trait_name && entry.type == key.type) {
+		return entry.result;
+	}
+	key.result = _lookup_trait(p_value, p_trait_name);
+	entry = key;
+	return key.result;
+}
+
+[[maybe_unused]] static const bool _trait_checker_registered = (ContainerTypeValidate::trait_checker = &_gdscript_value_satisfies_trait) != nullptr;
 
 #ifdef DEBUG_ENABLED
 
@@ -215,6 +264,66 @@ static _FORCE_INLINE_ bool _dictionary_matches(const Dictionary& p_dictionary, c
 	return p_expected.nested_types.size() >= 2 && p_dictionary.get_key_validator() == p_expected.nested_types[0] && p_dictionary.get_value_validator() == p_expected.nested_types[1];
 }
 
+static bool _mentions_unresolved(const ContainerTypeValidate& p_type) {
+	if (p_type.unresolved) {
+		return true;
+	}
+	for (int i = 0; i < p_type.nested_types.size(); i++) {
+		if (_mentions_unresolved(p_type.nested_types[i])) {
+			return true;
+		}
+	}
+	return false;
+}
+
+static bool _value_is_type(const Variant& p_value, Object* p_object, const ContainerTypeValidate& p_expected) {
+	if (_mentions_unresolved(p_expected)) {
+		return false;
+	}
+	for (const StringName& trait_name : p_expected.trait_names) {
+		if (p_value.get_type() == Variant::NIL || !_gdscript_value_satisfies_trait(p_value, trait_name)) {
+			return false;
+		}
+	}
+	if (p_expected.variant_type == Variant::NIL) {
+		return p_value.get_type() == Variant::OBJECT ? p_object != nullptr : p_value.get_type() != Variant::NIL;
+	}
+	if (p_value.get_type() != p_expected.variant_type) {
+		return false;
+	}
+	if (p_expected.enum_id > 0 && p_value.get_type() == Variant::INT) {
+		return GDScriptLanguage::get_singleton()->enum_has_value(p_expected.enum_id, p_value);
+	}
+	if (p_expected.variant_type == Variant::ARRAY) {
+		return p_expected.nested_types.is_empty() || _array_matches(*VariantInternal::get_array(&p_value), p_expected);
+	}
+	if (p_expected.variant_type == Variant::DICTIONARY) {
+		return p_expected.nested_types.is_empty() || _dictionary_matches(*VariantInternal::get_dictionary(&p_value), p_expected);
+	}
+	if (p_expected.variant_type != Variant::OBJECT) {
+		return true;
+	}
+	if (p_object == nullptr) {
+		return false;
+	}
+	if (p_expected.script.is_null()) {
+		return p_expected.class_name == StringName() || p_object->is_class(p_expected.class_name);
+	}
+	if (!p_expected.nested_types.is_empty()) {
+		return GDScriptFunction::generic_instance_matches(p_object, p_expected);
+	}
+	ScriptInstance* script_instance = p_object->get_script_instance();
+	if (script_instance == nullptr) {
+		return false;
+	}
+	for (Ref<Script> script = script_instance->get_script(); script.is_valid(); script = script->get_base_script()) {
+		if (script == p_expected.script) {
+			return true;
+		}
+	}
+	return false;
+}
+
 #ifdef DEBUG_ENABLED
 String GDScriptFunction::_get_call_error(const String &p_where, const Variant **p_argptrs, int p_argcount, const Variant &p_ret, const Callable::CallError &p_err) const {
 	switch (p_err.error) {
@@ -237,6 +346,9 @@ String GDScriptFunction::_get_call_error(const String &p_where, const Variant **
 			}
 			if (p_err.expected == Variant::DICTIONARY && p_argptrs[p_err.argument]->get_type() == p_err.expected) {
 				return "Invalid type in " + p_where + ". The dictionary of argument " + itos(p_err.argument + 1) + " (" + _get_var_type(p_argptrs[p_err.argument]) + ") does not have the same element type as the expected typed dictionary argument.";
+			}
+			if (p_err.expected == Variant::NIL) {
+				return "Invalid type in " + p_where + ". Argument " + itos(p_err.argument + 1) + " (" + Variant::get_type_name(p_argptrs[p_err.argument]->get_type()) + ") does not implement the required trait(s).";
 			}
 			return "Invalid type in " + p_where + ". Cannot convert argument " + itos(p_err.argument + 1) + " from " + Variant::get_type_name(p_argptrs[p_err.argument]->get_type()) + " to " + Variant::get_type_name(Variant::Type(p_err.expected)) + ".";
 		case Callable::CallError::CALL_ERROR_TOO_MANY_ARGUMENTS:
@@ -705,7 +817,7 @@ Variant GDScriptFunction::call(GDScriptInstance *p_instance, const Variant **p_a
 
 		const int non_vararg_arg_count = MIN(p_argcount, _argument_count);
 		for (int i = 0; i < non_vararg_arg_count; i++) {
-			if (!argument_types[i].has_type()) {
+			if (!argument_types[i].has_type() && argument_types[i].trait_names.is_empty()) {
 				memnew_placement(&stack[i + FIXED_ADDRESSES_MAX], Variant(*p_args[i]));
 				continue;
 			}
@@ -726,11 +838,23 @@ Variant GDScriptFunction::call(GDScriptInstance *p_instance, const Variant **p_a
 				if (argument_types[i].builtin_type == Variant::DICTIONARY && argument_types[i].has_container_element_types()) {
 					const GDScriptDataType &arg_key_type = argument_types[i].get_container_element_type_or_variant(0);
 					const GDScriptDataType &arg_value_type = argument_types[i].get_container_element_type_or_variant(1);
-					Dictionary dict(p_args[i]->operator Dictionary(), arg_key_type.builtin_type, arg_key_type.native_type, arg_key_type.script_type, arg_value_type.builtin_type, arg_value_type.native_type, arg_value_type.script_type);
+					Dictionary dict;
+					if (arg_key_type.trait_names.is_empty() && arg_value_type.trait_names.is_empty()) {
+						dict = Dictionary(p_args[i]->operator Dictionary(), arg_key_type.builtin_type, arg_key_type.native_type, arg_key_type.script_type, arg_value_type.builtin_type, arg_value_type.native_type, arg_value_type.script_type);
+					} else {
+						dict.set_typed_nested(arg_key_type.make_element_validator(), arg_value_type.make_element_validator());
+						dict.assign(p_args[i]->operator Dictionary());
+					}
 					memnew_placement(&stack[i + FIXED_ADDRESSES_MAX], Variant(dict));
 				} else if (argument_types[i].builtin_type == Variant::ARRAY && argument_types[i].has_container_element_type(0)) {
 					const GDScriptDataType &arg_type = argument_types[i].container_element_types[0];
-					Array array(p_args[i]->operator Array(), arg_type.builtin_type, arg_type.native_type, arg_type.script_type);
+					Array array;
+					if (arg_type.trait_names.is_empty()) {
+						array = Array(p_args[i]->operator Array(), arg_type.builtin_type, arg_type.native_type, arg_type.script_type);
+					} else {
+						array.set_typed_nested(arg_type.make_element_validator());
+						array.assign(p_args[i]->operator Array());
+					}
 					memnew_placement(&stack[i + FIXED_ADDRESSES_MAX], Variant(array));
 				} else {
 					Variant variant;
@@ -3120,6 +3244,7 @@ Variant GDScriptFunction::call(GDScriptInstance *p_instance, const Variant **p_a
 				GDScriptLambdaCallable *callable = memnew(GDScriptLambdaCallable(Ref<GDScript>(script), lambda, captures));
 
 				GET_INSTRUCTION_ARG(result, captures_count);
+				callable->set_type_args(type_args);
 				*result = Callable(callable);
 
 				ip += 3;
@@ -3156,6 +3281,7 @@ Variant GDScriptFunction::call(GDScriptInstance *p_instance, const Variant **p_a
 				}
 
 				GET_INSTRUCTION_ARG(result, captures_count);
+				callable->set_type_args(type_args);
 				*result = Callable(callable);
 
 				ip += 3;
@@ -4476,6 +4602,9 @@ Variant GDScriptFunction::call(GDScriptInstance *p_instance, const Variant **p_a
 				} else {
 					type_args.clear();
 					type_args.resize(count);
+					for (int i = 0; i < count; i++) {
+						type_args.write[i].unresolved = true;
+					}
 				}
 
 				ip += 2;
@@ -4487,7 +4616,16 @@ Variant GDScriptFunction::call(GDScriptInstance *p_instance, const Variant **p_a
 				GET_VARIANT_PTR(src, 0);
 				GET_CONTAINER_VALIDATOR(expected, 1);
 
-				if (src->get_type() == Variant::OBJECT) {
+				if (!expected.trait_names.is_empty()) {
+					if (unlikely(!expected.satisfies_traits(*src))) {
+#ifdef DEBUG_ENABLED
+						err_text = vformat(R"([Reginleif] A value of type "%s" does not implement the required trait(s).)", Variant::get_type_name(src->get_type()));
+#endif // DEBUG_ENABLED
+						OPCODE_BREAK;
+					}
+				}
+
+				if ((expected.trait_names.is_empty() || !expected.nested_types.is_empty()) && src->get_type() == Variant::OBJECT) {
 					bool was_freed = false;
 					Object* object = src->get_validated_object_with_check(was_freed);
 					if (object != nullptr && !GDScriptFunction::generic_instance_matches(object, expected)) {
@@ -4518,7 +4656,7 @@ Variant GDScriptFunction::call(GDScriptInstance *p_instance, const Variant **p_a
 					OPCODE_BREAK;
 				}
 
-				*dst = object != nullptr && GDScriptFunction::generic_instance_matches(object, expected);
+				*dst = _value_is_type(*value, object, expected);
 				ip += 4;
 			}
 			DISPATCH_OPCODE;
