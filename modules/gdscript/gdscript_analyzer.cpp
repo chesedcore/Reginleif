@@ -6026,6 +6026,63 @@ void GDScriptAnalyzer::reduce_call(GDScriptParser::CallNode *p_call, bool p_is_a
 	} else {
 		bool found = false;
 
+		auto apply_method_generics = [&](const Ref<GDScriptTraitSignatureSnapshot>& p_signature, List<GDScriptParser::DataType>& r_par_types, GDScriptParser::DataType& r_return_type) -> bool {
+			const int expected = p_signature->generic_names.size();
+			const int got = p_call->explicit_generic_args.size();
+			if (p_call->has_explicit_generic_args && got != expected) {
+				push_error(vformat(R"([Reginleif] '%s()' has %d generic parameter(s) but %d were provided.)", p_call->function_name, expected, got), p_call);
+				return false;
+			}
+			if (expected == 0) {
+				return true;
+			}
+
+			HashMap<StringName, GDScriptParser::DataType> bindings;
+			if (p_call->has_explicit_generic_args) {
+				for (int i = 0; i < expected; i++) {
+					bindings[p_signature->generic_names[i]] = type_from_metatype(resolve_datatype(p_call->explicit_generic_args[i]));
+				}
+			} else {
+				int i = 0;
+				for (const GDScriptParser::DataType& par_type : r_par_types) {
+					if (i >= (int)p_call->arguments.size()) {
+						break;
+					}
+					if (!infer_generic_bindings_from_types(par_type, p_call->arguments[i]->type_constraint, bindings)) {
+						push_error(vformat(R"([Reginleif] Conflicting generic type inference for call '%s()'.)", p_call->function_name), p_call->arguments[i]);
+						return false;
+					}
+					i++;
+				}
+			}
+
+			for (int i = 0; i < expected; i++) {
+				const StringName& name = p_signature->generic_names[i];
+				const GDScriptParser::DataType* bound_arg = bindings.getptr(name);
+				if (bound_arg == nullptr) {
+					push_error(vformat(R"([Reginleif] Could not infer type argument '%s' for '%s()'. Provide it explicitly: %s::Type().)", name, p_call->function_name, p_call->function_name), p_call);
+					return false;
+				}
+				if (!p_signature->generic_has_bound[i] || bound_arg->kind == GDScriptParser::DataType::GENERIC_TYPE) {
+					continue;
+				}
+				const GDScriptParser::DataType upper = type_from_metatype(resolve_generic_type(p_signature->generic_bounds[i].resolve(parser), bindings));
+				const bool unconstrained = upper.kind == GDScriptParser::DataType::VARIANT;
+				if (!unconstrained && !is_type_compatible(upper, *bound_arg, true, p_call)) {
+					push_error(vformat(R"([Reginleif] Type argument '%s' for generic parameter '%s' in '%s()' does not satisfy upper bound '%s'.)", bound_arg->to_string(), name, p_call->function_name, upper.to_string()), p_call);
+					return false;
+				}
+			}
+
+			for (GDScriptParser::DataType& par_type : r_par_types) {
+				par_type = resolve_generic_type(par_type, bindings);
+			}
+			r_return_type = resolve_generic_type(r_return_type, bindings);
+			p_call->impl_generic_names = p_signature->generic_names;
+			p_call->resolved_generic_bindings = bindings;
+			return true;
+		};
+
 		auto note_static_impl_call = [&](const Ref<GDScriptTraitSignatureSnapshot>& p_signature) {
 			if (p_signature.is_null() || base_type.kind == GDScriptParser::DataType::GENERIC_TYPE) {
 				return;
@@ -6057,8 +6114,13 @@ void GDScriptAnalyzer::reduce_call(GDScriptParser::CallNode *p_call, bool p_is_a
 			for (const GDScriptParser::DataType& param_type : local_impl_signature->get_param_types(parser)) {
 				impl_par_types.push_back(param_type);
 			}
+			GDScriptParser::DataType impl_return_type = local_impl_signature->get_return_type(parser);
+			if (!apply_method_generics(local_impl_signature, impl_par_types, impl_return_type)) {
+				p_call->type_constraint = call_type;
+				return;
+			}
 			validate_call_arg(impl_par_types, local_impl_signature->default_arg_count, local_impl_signature->is_vararg, p_call);
-			call_type = local_impl_signature->get_return_type(parser);
+			call_type = impl_return_type;
 			if (!p_is_root && !p_is_await && call_type.is_hard_type() && call_type.kind == GDScriptParser::DataType::BUILTIN && call_type.builtin_type == Variant::NIL) {
 				push_error(vformat(R"*(Cannot get return value of call to "%s()" because it returns "void".)*", p_call->function_name), p_call);
 			}
@@ -6079,8 +6141,13 @@ void GDScriptAnalyzer::reduce_call(GDScriptParser::CallNode *p_call, bool p_is_a
 				for (const GDScriptParser::DataType& param_type : trait_bound_signature->get_param_types(parser)) {
 					trait_par_types.push_back(param_type);
 				}
+				GDScriptParser::DataType trait_return_type = trait_bound_signature->get_return_type(parser);
+				if (!apply_method_generics(trait_bound_signature, trait_par_types, trait_return_type)) {
+					p_call->type_constraint = call_type;
+					return;
+				}
 				validate_call_arg(trait_par_types, trait_bound_signature->default_arg_count, trait_bound_signature->is_vararg, p_call);
-				call_type = trait_bound_signature->get_return_type(parser);
+				call_type = trait_return_type;
 				if (!p_is_root && !p_is_await && call_type.is_hard_type() && call_type.kind == GDScriptParser::DataType::BUILTIN && call_type.builtin_type == Variant::NIL) {
 					push_error(vformat(R"*(Cannot get return value of call to "%s()" because it returns "void".)*", p_call->function_name), p_call);
 				}
@@ -6111,8 +6178,13 @@ void GDScriptAnalyzer::reduce_call(GDScriptParser::CallNode *p_call, bool p_is_a
 					for (const GDScriptParser::DataType& param_type : signature->get_param_types(parser)) {
 						impl_par_types.push_back(param_type);
 					}
+					GDScriptParser::DataType impl_return_type = signature->get_return_type(parser);
+					if (!apply_method_generics(signature, impl_par_types, impl_return_type)) {
+						p_call->type_constraint = call_type;
+						return;
+					}
 					validate_call_arg(impl_par_types, signature->default_arg_count, signature->is_vararg, p_call);
-					call_type = signature->get_return_type(parser);
+					call_type = impl_return_type;
 					if (!p_is_root && !p_is_await && call_type.is_hard_type() && call_type.kind == GDScriptParser::DataType::BUILTIN && call_type.builtin_type == Variant::NIL) {
 						push_error(vformat(R"*(Cannot get return value of call to "%s()" because it returns "void".)*", p_call->function_name), p_call);
 					}

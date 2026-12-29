@@ -842,6 +842,14 @@ GDScriptCodeGenerator::Address GDScriptCompiler::_parse_expression(CodeGen &code
 				generic_params = &call->generic_new_class->generic_parameters;
 				generic_fuckoff_name = SNAME("new");
 			}
+			if (generic_params == nullptr && !call->impl_generic_names.is_empty()) {
+				Vector<GDScriptDataType> type_args;
+				for (const StringName& generic_name : call->impl_generic_names) {
+					const GDScriptParser::DataType* bound = call->resolved_generic_bindings.getptr(generic_name);
+					type_args.push_back(bound != nullptr ? _type_argument_from_datatype(*bound, codegen.script) : GDScriptDataType());
+				}
+				gen->write_set_type_args(generic_fuckoff_name, type_args);
+			}
 			if (generic_params != nullptr) {
 				Vector<GDScriptDataType> type_args;
 				for (const GDScriptParser::IdentifierNode* generic_param : *generic_params) {
@@ -3087,7 +3095,7 @@ GDScriptFunction *GDScriptCompiler::_parse_function(Error &r_error, GDScript *p_
 	};
 	const bool can_reify = !p_for_lambda && !p_func_is_native_impl_method;
 	ReifiedScope reified_scope(reified_generic_function, reified_generic_class,
-			p_for_lambda ? reified_generic_function : ((can_reify && p_func != nullptr && p_func->has_generic_parameters()) ? p_func : nullptr),
+			p_for_lambda ? reified_generic_function : ((p_func != nullptr && p_func->has_generic_parameters()) ? p_func : nullptr),
 			p_for_lambda ? reified_generic_class : ((can_reify && p_class != nullptr && p_class->generic_parameters.size() > 0 && !(p_func != nullptr && p_func->is_static)) ? p_class : nullptr));
 
 	codegen.class_node = p_class;

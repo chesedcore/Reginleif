@@ -68,6 +68,10 @@ public:
 	Vector<GDScriptDetachedType> param_detached;
 	GDScriptDetachedType return_detached;
 
+	Vector<StringName> generic_names;
+	Vector<bool> generic_has_bound;
+	Vector<GDScriptDetachedType> generic_bounds;
+
 	Vector<GDScriptParser::DataType> get_param_types(GDScriptParser* p_current) const;
 	GDScriptParser::DataType get_return_type(GDScriptParser* p_current) const;
 };

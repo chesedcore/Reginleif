@@ -628,6 +628,7 @@ public:
 		bool has_explicit_generic_args = false;
 		HashMap<StringName, DataType> resolved_generic_bindings;
 		FunctionNode* generic_callee = nullptr;
+		Vector<StringName> impl_generic_names;
 		ClassNode* generic_new_class = nullptr;
 		bool static_trait_call = false;
 		const GenericMethodInfo* native_generic = nullptr;

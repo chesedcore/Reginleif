@@ -191,6 +191,15 @@ static Ref<GDScriptTraitSignatureSnapshot> _make_trait_method_signature_snapshot
 		}
 	}
 	snapshot->return_detached = GDScriptDetachedType::detach(p_method->return_type_constraint);
+	for (const GDScriptParser::IdentifierNode* generic : p_method->generic_parameters) {
+		if (generic == nullptr) {
+			continue;
+		}
+		const bool has_bound = generic->generic_upper_bound != nullptr;
+		snapshot->generic_names.push_back(generic->name);
+		snapshot->generic_has_bound.push_back(has_bound);
+		snapshot->generic_bounds.push_back(has_bound ? GDScriptDetachedType::detach(generic->generic_upper_bound->resolved_type) : GDScriptDetachedType());
+	}
 	snapshot->is_vararg = p_method->is_vararg();
 	snapshot->is_static = p_method->is_static;
 
@@ -582,6 +591,28 @@ Ref<GDScriptTrait> GDScriptTraitAnalyzer::get_local_trait(const StringName& p_na
 	return Ref<GDScriptTrait>();
 }
 
+static GDScriptParser::DataType _adopt_method_generics(const GDScriptParser::DataType& p_type, const HashMap<StringName, GDScriptParser::DataType>& p_map) {
+	if (p_type.kind == GDScriptParser::DataType::GENERIC_TYPE && p_type.generic_owner_class == nullptr) {
+		const GDScriptParser::DataType* mapped = p_map.getptr(p_type.generic_param);
+		return mapped != nullptr ? *mapped : p_type;
+	}
+
+	GDScriptParser::DataType out = p_type;
+	for (int i = 0; i < out.container_element_types.size(); i++) {
+		out.container_element_types.write[i] = _adopt_method_generics(out.container_element_types[i], p_map);
+	}
+	for (int i = 0; i < out.callable_params.size(); i++) {
+		out.callable_params.write[i] = _adopt_method_generics(out.callable_params[i], p_map);
+	}
+	for (int i = 0; i < out.callable_return.size(); i++) {
+		out.callable_return.write[i] = _adopt_method_generics(out.callable_return[i], p_map);
+	}
+	for (KeyValue<StringName, GDScriptParser::DataType>& E : out.generic_type_bindings) {
+		E.value = _adopt_method_generics(E.value, p_map);
+	}
+	return out;
+}
+
 bool GDScriptTraitAnalyzer::_signatures_match(const Ref<GDScriptTraitSignatureSnapshot>& p_required, GDScriptParser::FunctionNode* p_provided) {
 	if (p_required.is_null() || p_provided == nullptr) {
 		return false;
@@ -597,9 +628,39 @@ bool GDScriptTraitAnalyzer::_signatures_match(const Ref<GDScriptTraitSignatureSn
 		return false;
 	}
 
+	if (p_required->generic_names.size() != p_provided->generic_parameters.size()) {
+		return false;
+	}
+
+	HashMap<StringName, GDScriptParser::DataType> generic_map;
+	for (int i = 0; i < p_required->generic_names.size(); i++) {
+		GDScriptParser::DataType generic;
+		generic.kind = GDScriptParser::DataType::GENERIC_TYPE;
+		generic.type_source = GDScriptParser::DataType::ANNOTATED_EXPLICIT;
+		generic.generic_param = p_provided->generic_parameters[i]->name;
+		generic.generic_owner_function = p_provided;
+		generic_map[p_required->generic_names[i]] = generic;
+	}
+
+	for (int i = 0; i < p_required->generic_names.size(); i++) {
+		const GDScriptParser::TypeNode* provided_bound = p_provided->generic_parameters[i]->generic_upper_bound;
+		if (p_required->generic_has_bound[i] != (provided_bound != nullptr)) {
+			return false;
+		}
+		if (provided_bound == nullptr) {
+			continue;
+		}
+		const GDScriptParser::DataType required_bound = analyzer->type_from_metatype(_adopt_method_generics(p_required->generic_bounds[i].resolve(parser), generic_map));
+		const GDScriptParser::DataType actual_bound = analyzer->type_from_metatype(provided_bound->resolved_type);
+		if (!analyzer->is_type_compatible(required_bound, actual_bound, false) ||
+				!analyzer->is_type_compatible(actual_bound, required_bound, false)) {
+			return false;
+		}
+	}
+
 	const Vector<GDScriptParser::DataType> required_param_types = p_required->get_param_types(parser);
 	for (int i = 0; i < required_param_types.size(); i++) {
-		GDScriptParser::DataType required_param_type = required_param_types[i];
+		GDScriptParser::DataType required_param_type = _adopt_method_generics(required_param_types[i], generic_map);
 		GDScriptParser::DataType provided_param_type = p_provided->parameters[i]->type_constraint;
 
 		///parameters are contravariant in general, but gdscript doesn't do variance gymnastics
@@ -611,7 +672,7 @@ bool GDScriptTraitAnalyzer::_signatures_match(const Ref<GDScriptTraitSignatureSn
 		}
 	}
 
-	GDScriptParser::DataType required_return = p_required->get_return_type(parser);
+	GDScriptParser::DataType required_return = _adopt_method_generics(p_required->get_return_type(parser), generic_map);
 	GDScriptParser::DataType provided_return = p_provided->return_type_constraint;
 
 	const bool required_return_is_void = required_return.kind == GDScriptParser::DataType::BUILTIN && required_return.builtin_type == Variant::NIL && required_return.is_hard_type();
