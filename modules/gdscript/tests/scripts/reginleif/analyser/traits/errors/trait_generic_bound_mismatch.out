@@ -1,0 +1,2 @@
+GDTEST_ANALYZER_ERROR
+>> ERROR at line 6: [Reginleif] Method "tg_bound_pick" does not match the signature required by trait "TgBoundMismatch".

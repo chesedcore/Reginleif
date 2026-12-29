@@ -1,0 +1,2 @@
+GDTEST_ANALYZER_ERROR
+>> ERROR at line 3: [Reginleif] 'tg_make()' has 1 generic parameter(s) but 2 were provided.

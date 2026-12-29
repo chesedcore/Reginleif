@@ -1,0 +1,2 @@
+GDTEST_ANALYZER_ERROR
+>> ERROR at line 3: [Reginleif] 'tg_plain()' has 0 generic parameter(s) but 1 were provided.

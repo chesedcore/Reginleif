@@ -1,0 +1,2 @@
+GDTEST_ANALYZER_ERROR
+>> ERROR at line 3: [Reginleif] Could not infer type argument 'T' for 'tg_make()'. Provide it explicitly: tg_make::Type().
