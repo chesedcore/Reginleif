@@ -85,7 +85,9 @@ String GDScriptFunction::describe_validator(const ContainerTypeValidate& p_valid
 
 	String name;
 	if (p_validator.script.is_valid()) {
+		#ifdef DEBUG_ENABLED
 		name = GDScript::debug_get_script_name(p_validator.script);
+		#endif
 	} else if (p_validator.class_name != StringName()) {
 		name = p_validator.class_name;
 	} else if (p_validator.enum_id > 0) {
@@ -217,7 +219,10 @@ String GDScriptFunction::describe_generic_instance(Object* p_object) {
 
 	GDScriptInstance* instance = static_cast<GDScriptInstance*>(script_instance);
 
-	String name = GDScript::debug_get_script_name(instance->script);
+	String name;
+	#ifdef DEBUG_ENABLED
+	name = GDScript::debug_get_script_name(instance->script);
+	#endif
 	if (instance->script.is_valid() && instance->script->generic_param_count > 0) {
 		if (instance->type_args.is_empty()) {
 			name += "[<erased>]";

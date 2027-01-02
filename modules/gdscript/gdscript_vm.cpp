@@ -211,6 +211,8 @@ static String _get_container_validate_type(const ContainerTypeValidate& p_type) 
 	return type_name;
 }
 
+#endif // DEBUG_ENABLED
+
 static Variant _type_arg_to_token(const ContainerTypeValidate& p_type) {
 	if (p_type.script.is_valid()) {
 		return p_type.script;
@@ -234,6 +236,8 @@ static Variant _type_arg_to_token(const ContainerTypeValidate& p_type) {
 	}
 	return token;
 }
+
+#ifdef DEBUG_ENABLED
 
 void GDScriptFunction::_profile_native_call(uint64_t p_t_taken, const String &p_func_name, const String &p_instance_class_name) {
 	HashMap<String, Profile::NativeProfile>::Iterator inner_prof = profile.native_calls.find(p_func_name);
