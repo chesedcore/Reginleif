@@ -107,8 +107,12 @@ static void _component_sibling_deps(const Ref<Script>& p_script, Vector<Componen
 }
 
 static bool _component_debug_break(const String& p_message, bool p_allow_continue) {
+#ifdef DEBUG_ENABLED
 	GDScriptLanguage* lang = GDScriptLanguage::get_singleton();
 	return lang != nullptr && lang->debug_break(p_message, p_allow_continue);
+#else
+	return false; ///no debugger exists in release
+#endif
 }
 
 void register_component_support() {
